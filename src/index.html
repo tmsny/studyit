@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="de" data-theme="ocean" data-mode="dark"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>StudyIt</title>
+<link rel="stylesheet" href="theme.css"><link rel="stylesheet" href="components.css"></head>
+<body>
+<form id="login" hidden>
+  <h1 class="display">StudyIt</h1>
+  <input id="school" placeholder="Schule (z. B. fallmerayer)" required>
+  <input id="user" placeholder="Benutzername" autocomplete="username" required>
+  <input id="pass" type="password" placeholder="Passwort" autocomplete="current-password" required>
+  <input id="tfa" placeholder="2FA-Code (optional)" inputmode="numeric">
+  <button class="btn" style="width:100%;margin-top:10px">Anmelden</button><p id="err" class="err"></p>
+</form>
+<div id="shell" hidden><nav id="nav"></nav><main id="main"></main></div>
+<dialog id="sheet"></dialog><div id="toast"></div><div id="status"></div>
+<script src="theme.js"></script><script src="parser.js"></script><script src="calendar.js"></script><script src="app.js"></script>
+</body></html>

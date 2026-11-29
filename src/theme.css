@@ -1,0 +1,10 @@
+/* Material-3-Expressive Tokens: 4 Themes × Dark/Light */
+:root,[data-theme=ocean][data-mode=dark]{--bg:#0d1b2a;--s1:#1b263b;--s2:#24344d;--pc:#415a77;--p:#e0e1dd;--onp:#0d1b2a;--fg:#e0e1dd;--mut:#778da9;--tc:#8a5a2b;--ot:#ffe2c2;--ln:#2f3f58;--er:#ff8a80}
+[data-theme=ocean][data-mode=light]{--bg:#f3f6fa;--s1:#e6ecf3;--s2:#d8e1ec;--pc:#c3d3e6;--p:#1b263b;--onp:#fff;--fg:#0d1b2a;--mut:#415a77;--tc:#ffd9b3;--ot:#4a2800;--ln:#c9d3df;--er:#b3261e}
+[data-theme=violet][data-mode=dark]{--bg:#1c1427;--s1:#271d35;--s2:#322644;--pc:#4a3670;--p:#c8a2ff;--onp:#2a0f55;--fg:#efe6ff;--mut:#a99bc2;--tc:#d4f26b;--ot:#1d2600;--ln:#3b2d52;--er:#ff8a80}
+[data-theme=violet][data-mode=light]{--bg:#fbf6ff;--s1:#f1e8fb;--s2:#e6d9f5;--pc:#e3ceff;--p:#6a3fb5;--onp:#fff;--fg:#1c1427;--mut:#6e6283;--tc:#d9f98f;--ot:#283300;--ln:#e0d3ee;--er:#b3261e}
+[data-theme=sky][data-mode=light]{--bg:#f0f6ff;--s1:#e3eefc;--s2:#d4e5fa;--pc:#bfe3ff;--p:#0089d9;--onp:#fff;--fg:#0b1b2e;--mut:#4d6785;--tc:#e6d9ff;--ot:#2d1a5c;--ln:#cfe0f3;--er:#b3261e}
+[data-theme=sky][data-mode=dark]{--bg:#0a1a2b;--s1:#112840;--s2:#19365a;--pc:#0b4f7a;--p:#00a8ff;--onp:#00263d;--fg:#e6f3ff;--mut:#8fb0cf;--tc:#4b3a7a;--ot:#e6d9ff;--ln:#1f3e63;--er:#ff8a80}
+[data-theme=amoled][data-mode=dark]{--bg:#000;--s1:#0f0f10;--s2:#1a1a1c;--pc:#2a2a2e;--p:#e0e1dd;--onp:#000;--fg:#eee;--mut:#8a8a90;--tc:#5c4020;--ot:#ffe2c2;--ln:#222;--er:#ff8a80}
+[data-theme=amoled][data-mode=light]{--bg:#fff;--s1:#f2f2f3;--s2:#e6e6e8;--pc:#d9d9de;--p:#000;--onp:#fff;--fg:#000;--mut:#666;--tc:#ffe2c2;--ot:#3a2400;--ln:#ddd;--er:#b3261e}
+:root{--ease:cubic-bezier(.2,0,0,1)}
