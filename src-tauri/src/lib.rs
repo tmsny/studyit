@@ -7,6 +7,32 @@ use tauri::{Manager, State};
 
 const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36 StudyIt";
 
+
+// Sicherer Speicher für Logindaten: Windows-Anmeldeinformationsverwaltung (Credential Manager).
+// Das Passwort verlässt Rust nie – das Frontend sieht es nicht.
+#[cfg(windows)]
+mod vault {
+    use keyring::Entry;
+    fn entry() -> Result<Entry, String> { Entry::new("StudyIt", "default").map_err(|e| e.to_string()) }
+    pub fn available() -> bool { true }
+    pub fn save(school: &str, user: &str, pass: &str) -> Result<(), String> {
+        entry()?.set_password(&serde_json::json!({"school": school, "user": user, "pass": pass}).to_string()).map_err(|e| e.to_string())
+    }
+    pub fn load() -> Option<(String, String, String)> {
+        let s = entry().ok()?.get_password().ok()?;
+        let v: serde_json::Value = serde_json::from_str(&s).ok()?;
+        Some((v["school"].as_str()?.into(), v["user"].as_str()?.into(), v["pass"].as_str()?.into()))
+    }
+    pub fn forget() { if let Ok(e) = entry() { let _ = e.delete_credential(); } }
+}
+#[cfg(not(windows))]
+mod vault {
+    pub fn available() -> bool { false }
+    pub fn save(_: &str, _: &str, _: &str) -> Result<(), String> { Err("Sicherer Speicher auf dieser Plattform nicht verfügbar".into()) }
+    pub fn load() -> Option<(String, String, String)> { None }
+    pub fn forget() {}
+}
+
 struct App {
     client: Mutex<Client>,                              // EIN Client mit Cookie-Store für die ganze Sitzung
     school: Mutex<String>,
@@ -101,13 +127,13 @@ pass! {
 }
 
 #[tauri::command]
-async fn login(s: State<'_, App>, school: String, user: String, pass: String, tfa: Option<String>) -> Result<i64, String> {
+async fn login(s: State<'_, App>, school: String, user: String, pass: String, tfa: Option<String>, remember: Option<bool>) -> Result<i64, String> {
     let school = school.trim().to_lowercase();
     if school.is_empty() || !school.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') { return Err("Ungültige Schule".into()); }
     reset(&s);
     let has_tfa = tfa.as_deref().map_or(false, |t| !t.is_empty());
     match login_inner(&s, &school, &user, &pass, tfa).await {
-        Ok(id) => { if !has_tfa { *s.creds.lock().unwrap() = Some((user, pass)); } Ok(id) }
+        Ok(id) => { if !has_tfa { *s.creds.lock().unwrap() = Some((user.clone(), pass.clone())); if remember == Some(true) { let _ = vault::save(&school, &user, &pass); } else { vault::forget(); } } Ok(id) }
         Err(e) => { reset(&s); Err(e) }
     }
 }
@@ -134,12 +160,26 @@ async fn download_attachment(app: tauri::AppHandle, s: State<'_, App>, message_i
     Ok(p.to_string_lossy().to_string())
 }
 #[tauri::command]
-fn logout(s: State<'_, App>) { reset(&s); }
+fn vault_available() -> bool { vault::available() }
+#[tauri::command]
+fn has_saved() -> bool { vault::load().is_some() }
+#[tauri::command]
+async fn auto_login(s: State<'_, App>) -> Result<i64, String> {
+    let (school, user, pass) = vault::load().ok_or("Keine gespeicherten Logindaten")?;
+    reset(&s);
+    match login_inner(&s, &school, &user, &pass, None).await {
+        Ok(id) => { *s.creds.lock().unwrap() = Some((user, pass)); Ok(id) }
+        Err(e) => { reset(&s); Err(e) }
+    }
+}
+#[tauri::command]
+fn logout(s: State<'_, App>) { reset(&s); vault::forget(); }
 
 /// Alles löschen: Session, Cookies und sämtliche WebView-Daten.
 #[tauri::command]
 fn wipe(app: tauri::AppHandle, s: State<'_, App>) -> Result<(), String> {
     reset(&s);
+    vault::forget();
     if let Some(w) = app.get_webview_window("main") { w.clear_all_browsing_data().map_err(|e| e.to_string())?; }
     Ok(())
 }
@@ -148,7 +188,7 @@ fn wipe(app: tauri::AppHandle, s: State<'_, App>) -> Result<(), String> {
 pub fn run() {
     tauri::Builder::default()
         .manage(App { client: Mutex::new(new_client()), school: Mutex::new(String::new()), uid: Mutex::new(None), creds: Mutex::new(None), relogin: AsyncMutex::new(()) })
-        .invoke_handler(tauri::generate_handler![login, logout, whoami, wipe, grades, download_attachment, dashboard, calendar, save_reminder, toggle_reminder,
+        .invoke_handler(tauri::generate_handler![login, logout, whoami, vault_available, has_saved, auto_login, wipe, grades, download_attachment, dashboard, calendar, save_reminder, toggle_reminder,
             delete_reminder, messages, mark_message_read, reply_message, archive_message, absences, absence_future,
             remove_absence_future, absence_reason, unread])
         .run(tauri::generate_context!())
