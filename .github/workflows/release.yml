@@ -9,8 +9,15 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
+    env:
+      # npm/npx-Cache im Workspace, damit die Tauri-CLI nur einmal geladen wird
+      npm_config_cache: ${{ github.workspace }}/.npm-cache
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
 
       - uses: dtolnay/rust-toolchain@stable
 
@@ -18,16 +25,11 @@ jobs:
         with:
           workspaces: src-tauri
 
-      - name: Cache Tauri CLI
-        id: cache-tauri
+      - name: Cache Tauri CLI (npm)
         uses: actions/cache@v4
         with:
-          path: ~/.cargo/bin/cargo-tauri.exe
-          key: cargo-tauri-v2-${{ runner.os }}
-
-      - name: Install Tauri CLI
-        if: steps.cache-tauri.outputs.cache-hit != 'true'
-        run: cargo install tauri-cli --version "^2"
+          path: .npm-cache
+          key: tauri-cli-npm-${{ runner.os }}-2
 
       - uses: tauri-apps/tauri-action@v0
         env:
@@ -35,7 +37,8 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
-          tauriScript: cargo tauri
+          # vorkompilierte CLI über npx statt "cargo install" (kein 13-Minuten-Compile)
+          tauriScript: npx --yes @tauri-apps/cli@2
           tagName: ${{ github.ref_name }}
           releaseName: 'StudyIt ${{ github.ref_name }}'
           releaseDraft: false
