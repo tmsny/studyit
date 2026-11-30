@@ -1,19 +1,20 @@
 const { invoke } = window.__TAURI__.core;
 const $ = id => document.getElementById(id);
-function h(tag, props = {}, ...kids) {
+function h(tag, props = {}, ...kids) {                       // Objekte werden nie als [object Object] ausgegeben
   const e = Object.assign(document.createElement(tag), props);
-  for (const k of kids.flat(2)) if (k != null && k !== false) e.append(k.nodeType ? k : document.createTextNode(k));
+  for (const k of kids.flat(2)) if (k != null && k !== false) e.append(k.nodeType ? k : document.createTextNode(typeof k === 'object' ? txt(k) : String(k)));
   return e;
 }
 const api = (cmd, body) => invoke(cmd, body === undefined ? {} : { body });
 let toastT, stT;
-const toast = m => { const t = $('toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(toastT); toastT = setTimeout(() => t.style.display = 'none', 3000); };
+const toast = m => { const t = $('toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(toastT); toastT = setTimeout(() => t.style.display = 'none', 3200); };
 const status = (m, busy) => { const s = $('status'); clearTimeout(stT); s.textContent = (busy ? '⏳ ' : '✓ ') + m; s.classList.add('show'); if (!busy) stT = setTimeout(() => s.classList.remove('show'), 1600); };
 const sheet = (...n) => { $('sheet').replaceChildren(...n, h('button', { className: 'btn ghost', style: 'margin-top:12px;width:100%', onclick: () => $('sheet').close() }, 'Schließen')); if (!$('sheet').open) $('sheet').showModal(); };
-const safe = fn => async (...a) => { try { return await fn(...a); } catch (e) { toast(String(e)); } };
+const safe = fn => async (...a) => { try { return await fn(...a); } catch (e) { toast(txt(e)); } };
 const dt = s => { const t = String(s || '').replace(' ', 'T'); return new Date(t.length === 10 ? t + 'T08:00' : t); };
 const skel = (n = 3) => Array.from({ length: n }, () => h('div', { className: 'card' }, h('div', { className: 'sk', style: 'width:45%;height:22px' }), h('div', { className: 'sk', style: 'width:90%;height:14px;margin-top:12px' }), h('div', { className: 'sk', style: 'width:70%;height:14px;margin-top:8px' })));
 const T = t => h('h1', { className: 'display' }, t);
+const fmtDay = d => d.toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' });
 
 // ---------- Login ----------
 $('school').value = S.school;
@@ -24,18 +25,20 @@ $('login').onsubmit = async e => {
   try {
     await invoke('login', { school: $('school').value, user: $('user').value, pass: $('pass').value, tfa: $('tfa').value, remember: $('remember').checked });
     S.school = $('school').value; saveS(); $('pass').value = ''; status('Angemeldet'); start();
-  } catch (x) { $('err').textContent = String(x); status('Login fehlgeschlagen'); }
+  } catch (x) { $('err').textContent = txt(x); status('Login fehlgeschlagen'); }
 };
 const NAV = [['home', '⌂', 'Start'], ['grades', '★', 'Noten'], ['cal', '▦', 'Kalender'], ['hw', '✓', 'Aufgaben'], ['msg', '✉', 'Post'], ['abs', '⚑', 'Absenzen'], ['set', '⚙', 'Optionen']];
-let view = 'home', week = monday(new Date()), calMode = 'week', calDay = iso(new Date()), hwFuture = true, syncT, lastUnread = null, selMsg = null, seq = 0;
+let view = 'home', week = monday(new Date()), calMode = innerWidth < 700 ? 'day' : 'week', calDay = iso(new Date()), calFilter = 'all', hwFuture = true, syncT, refT, lastUnread = null, selMsg = null, seq = 0;
+let gSort = 'avg', semester = null, msgQ = '', msgF = 'all';
 function start() {
   $('login').hidden = true; $('shell').hidden = false;
   $('nav').replaceChildren(...NAV.map(([id, ic, l]) => h('button', { id: 'n-' + id, title: l, onclick: () => go(id) }, ic, h('span', { className: 'l' }, l))));
   go('home'); setupSync();
 }
 function setupSync() {
-  clearInterval(syncT); if (!S.sync) return;
-  syncT = setInterval(async () => { try { const r = await api('unread'), n = Array.isArray(r) ? r.length : (r?.notifications?.length ?? 0); if (lastUnread !== null && n > lastUnread) toast(`${n - lastUnread} neue Benachrichtigung(en)`); lastUnread = n; } catch { } }, S.sync * 60000);
+  clearInterval(syncT); clearInterval(refT);
+  if (S.sync) syncT = setInterval(async () => { try { const r = await api('unread'), n = Array.isArray(r) ? r.length : (r?.notifications?.length ?? 0); if (lastUnread !== null && n > lastUnread) toast(`${n - lastUnread} neue Benachrichtigung(en)`); lastUnread = n; } catch { } }, S.sync * 60000);
+  if (+S.refresh) refT = setInterval(() => { if (!document.hidden && !$('sheet').open && view !== 'set' && !$('shell').hidden) go(view); }, S.refresh * 60000);
 }
 
 // ---------- Router: Cache zuerst, dann parallel nachladen ----------
@@ -51,7 +54,7 @@ async function go(v) {
   const res = await Promise.allSettled(names.map(n => api(...reqs[n])));
   if (my !== seq) return;
   const data = {}; let ok = 0, err = '';
-  res.forEach((r, i) => { if (r.status === 'fulfilled') { data[names[i]] = r.value; ok++; } else { err = String(r.reason); data[names[i]] = cached?.[names[i]]; } });
+  res.forEach((r, i) => { if (r.status === 'fulfilled') { data[names[i]] = r.value; ok++; } else { err = txt(r.reason); data[names[i]] = cached?.[names[i]]; } });
   if (!ok) {
     if (err.includes('UNAUTHORIZED')) { $('shell').hidden = true; $('login').hidden = false; $('err').textContent = 'Sitzung abgelaufen – bitte neu anmelden'; return status('Abgemeldet'); }
     if (cached) return status('Offline – zeige Zwischenspeicher');
@@ -61,7 +64,7 @@ async function go(v) {
   status('Fertig');
 }
 
-// ---------- Noten ----------
+// ---------- Noten-Logik ----------
 const gnum = g => { const s = String(g ?? '').trim().replace(',', '.'), m = s.match(/\d+(\.\d+)?/); return m ? parseFloat(m[0]) + (s.endsWith('+') ? +S.plus : 0) - (s.endsWith('-') ? +S.minus : 0) : null; };
 function stats(gr) {
   let sum = 0, w = 0; const vals = [];
@@ -72,40 +75,20 @@ const rnd = x => x == null ? '–' : S.round === 'half' ? (Math.round(x * 2) / 2
 const trend = st => { if (st.vals.length < 4) return ''; const l = st.vals.slice(-3).reduce((a, b) => a + b) / 3; return l > st.avg + .2 ? '▲' : l < st.avg - .2 ? '▼' : '►'; };
 const fmtG = v => { const q = Math.round(v * 4), w = Math.floor(q / 4), f = q % 4; return f === 0 ? `${w}` : f === 1 ? `${w}+` : f === 2 ? `${w}½` : `${w + 1}-`; };
 const q4 = x => Math.ceil(x * 4 - 1e-9) / 4;
-function plan(st, T, wt) {                 // kleinste Anzahl weiterer Noten, mit der der Wunschschnitt erreichbar ist
+function plan(st, T, wt) {
   const max = 10 + +S.plus;
   for (let n = 1; n <= 12; n++) { const need = (T * (st.w + n * wt) - st.sum) / (n * wt); if (need <= max + 1e-9) return { n, need }; }
   return null;
 }
-const addReminder = (date, again) => {
-  const f = h('form', {}, h('h2', {}, 'Erinnerung hinzufügen'), h('input', { name: 'text', placeholder: 'Text', required: true }), h('input', { name: 'date', type: 'date', value: date || iso(new Date()) }), h('button', { className: 'btn', style: 'width:100%;margin-top:8px' }, 'Speichern'));
-  f.onsubmit = safe(async e => { e.preventDefault(); await api('save_reminder', Object.fromEntries(new FormData(f))); $('sheet').close(); again(); });
-  sheet(f);
-};
-const V = {};
-V.grades = {
-  title: 'Noten', msg: 'Lade Noten …', req: () => ({ g: ['grades'] }),
-  render: d => [T('Noten'), ...(d.g?.subjects || []).map(s => {
-    const gr = [...(s.grades || [])].sort((x, y) => String(y.date).localeCompare(String(x.date))), st = stats(gr), bad = st.avg != null && st.avg < +S.red;
-    const tIn = h('input', { type: 'number', step: '0.05', value: S.target }), wIn = h('input', { type: 'number', step: '5', min: 5, max: 300, value: S.wt }), out = h('div', { className: 'plan' });
-    const calc = () => {
-      S.target = tIn.value; S.wt = wIn.value; saveS();
-      const t = parseFloat(tIn.value), wt = (parseFloat(wIn.value) || 100) / 100; if (!t) return out.textContent = '';
-      const p = plan(st, t, wt), g = p && fmtG(q4(p.need));
-      out.textContent = !p ? 'Mit 12 weiteren Noten nicht erreichbar.' : p.need <= 1 ? 'Ziel ist schon sicher erreicht.' : p.n === 1 ? `Nächste Note: mind. ${g}` : `Eine Note reicht nicht (max. ${fmtG(10 + +S.plus)}) – du brauchst ${p.n} Noten à mind. ${g}`;
-    };
-    tIn.oninput = wIn.oninput = calc; calc();
-    const fl = (l, el) => h('label', { className: 'mut' }, l, el);
-    return h('details', { className: 'card sub' },
-      h('summary', {}, h('div', {}, h('h2', {}, txt(s.subject)), h('span', { className: 'mut' }, `${gr.filter(g => !g.cancelled).length} Noten ${trend(st)}`)), h('div', { className: 'gavg' + (bad ? ' bad' : '') }, rnd(st.avg))),
-      h('div', { className: 'glist' }, gr.map(g => h('div', { className: 'grow' + (g.cancelled ? ' cancel' : '') }, h('span', {}, String(g.date || '').slice(0, 10)), h('span', { className: 'mut' }, txt(g.type)), h('span', { className: 'mut' }, (g.weight || 100) + ' %'), h('b', { className: 'gv' }, txt(g.grade))))),
-      h('div', { className: 'plan-box' }, h('h2', {}, 'Wunschnote'), h('div', { className: 'two' }, fl('Wunschschnitt', tIn), fl('Gewichtung %', wIn)), out));
-  })]
-};
 
-// ---------- Dashboard-Helfer ----------
+// ---------- Dashboard-/Aufgaben-Helfer ----------
 const isExam = i => i.type !== 'homework' && /schularbeit|test|prüfung|arbeit|exam|verifica/i.test(`${txt(i.type)} ${txt(i.title)} ${txt(i.subtitle)}`);
 const flat = days => (Array.isArray(days) ? days : []).flatMap(d => (d.items || []).map(i => ({ ...i, date: d.date, label: txt(i.label), title: txt(i.title), subtitle: txt(i.subtitle) })));
+function bucket(date) {
+  const t0 = new Date(); t0.setHours(0, 0, 0, 0); const d = dt(date); d.setHours(0, 0, 0, 0);
+  const diff = Math.round((d - t0) / 864e5), end = Math.round((monday(t0).getTime() + 6 * 864e5 - t0) / 864e5);
+  return diff < 0 ? 'past' : diff === 0 ? 'Heute' : diff === 1 ? 'Morgen' : diff <= end ? 'Diese Woche' : 'Später';
+}
 function hwRow(i, again) {
   const loc = ls('si.hw', {}), done = i.checkable ? !!i.checked : !!loc[i.id], cb = h('input', { type: 'checkbox', checked: done });
   const row = h('div', { className: 'item' + (done ? ' done' : '') }, h('div', {}, h('b', {}, i.label || i.title), h('div', { className: 'mut' }, i.subtitle)),
@@ -113,38 +96,83 @@ function hwRow(i, again) {
   cb.onchange = safe(async () => { if (i.checkable) await api('toggle_reminder', { id: i.id, value: cb.checked }); else { loc[i.id] = cb.checked; save('si.hw', loc); } row.classList.toggle('done', cb.checked); });
   return row;
 }
+const examRow = i => h('div', { className: 'item' }, h('div', {}, h('b', {}, i.label || i.title), h('div', { className: 'mut' }, i.subtitle)), h('span', { className: 'pill tc' }, '⚠ Test'));
+const addReminder = (date, again) => {
+  const f = h('form', {}, h('h2', {}, 'Erinnerung hinzufügen'), h('input', { name: 'text', placeholder: 'Text', required: true }), h('input', { name: 'date', type: 'date', value: date || iso(new Date()) }), h('button', { className: 'btn', style: 'width:100%;margin-top:8px' }, 'Speichern'));
+  f.onsubmit = safe(async e => { e.preventDefault(); await api('save_reminder', Object.fromEntries(new FormData(f))); $('sheet').close(); again(); });
+  sheet(f);
+};
+const V = {};
 
 V.home = {
   title: 'Hallo', msg: 'Lade Dashboard, Kalender & Post …',
   req: () => ({ d: ['dashboard', { viewFuture: true }], c: ['calendar', { startDate: iso(monday(new Date())) }], m: ['messages'], a: ['absences'] }),
   render: D => {
-    const items = flat(D.d), today = iso(new Date());
-    const exams = items.filter(isExam).map(i => ({ i, t: dt(i.deadline || i.date) })).filter(x => x.t > Date.now()).sort((a, b) => a.t - b.t);
-    const lessons = parseLessons(D.c, []).filter(e => e.date === today).sort((a, b) => a.start - b.start);
-    const hw = items.filter(i => i.homework && !i.checked && i.date >= today).slice(0, 6);
+    const items = flat(D.d).filter(i => i.homework || i.type === 'homework' || isExam(i)), today = iso(new Date());
+    const groups = { 'Heute': [], 'Morgen': [], 'Diese Woche': [] }; for (const i of items) groups[bucket(i.date)]?.push(i);
+    const exams = items.filter(isExam).map(i => ({ i, t: dt(i.deadline || i.date) })).filter(x => x.t > Date.now()).sort((a, b) => a.t - b.t).slice(0, 4);
+    const lessons = parseLessons(D.c).filter(e => e.date === today).sort((a, b) => a.start - b.start);
     const unread = (Array.isArray(D.m) ? D.m : []).filter(m => !m.timeRead).length, ab = D.a?.statistics?.notJustified;
     return [T('Hallo 👋'), h('div', { className: 'bento' },
-      h('div', { className: 'hero wide' }, h('div', { className: 'mut' }, 'Anstehende Tests'), exams.length ? exams.slice(0, 3).map(x => h('div', { className: 'item' }, h('b', {}, x.i.label || x.i.title), h('span', { className: 'pill tc' }, iso(x.t)))) : h('h1', { className: 'display' }, 'Keine Tests in Sicht')),
-      h('div', { className: 'card' }, h('h2', {}, 'Heute'), lessons.length ? lessons.map(l => h('div', { className: 'item' }, h('span', {}, h('span', { className: 'pill p' }, l.code), ' ', l.room), h('span', { className: 'mut' }, `${hm(l.start)}–${hm(l.end)}`))) : h('p', { className: 'mut' }, 'Keine Stunden')),
-      h('div', { className: 'card' }, h('div', { className: 'row' }, h('h2', {}, 'Hausaufgaben'), h('button', { className: 'btn tonal', onclick: () => addReminder(today, () => go('home')) }, '+')), hw.length ? hw.map(i => hwRow(i, () => go('home'))) : h('p', { className: 'mut' }, 'Alles erledigt 🎉')),
+      h('div', { className: 'hero wide' }, h('div', { className: 'mut' }, 'Nächste Prüfungen'), exams.length ? exams.map(x => h('div', { className: 'item' }, h('div', {}, h('b', {}, x.i.label || x.i.title), h('div', { className: 'mut' }, x.i.subtitle)), h('span', { className: 'pill tc' }, fmtDay(x.t)))) : h('h1', { className: 'display' }, 'Keine Prüfungen in Sicht')),
+      h('div', { className: 'card' }, h('h2', {}, 'Stundenplan heute'), lessons.length ? h('div', { className: 'wrap' }, lessons.map(l => h('span', { className: 'pill' + (l.type === 'exam' ? ' tc' : ' p') }, `${l.period} · ${l.code}${l.room ? ' · ' + l.room : ''}`))) : h('p', { className: 'mut' }, 'Keine Stunden')),
+      ...Object.entries(groups).map(([name, list]) => h('div', { className: 'card' }, h('div', { className: 'row' }, h('h2', {}, name), name === 'Heute' && h('button', { className: 'btn tonal', onclick: () => addReminder(today, () => go('home')) }, '+')),
+        list.length ? list.map(i => isExam(i) ? examRow(i) : hwRow(i, () => go('home'))) : h('p', { className: 'mut' }, 'Nichts eingetragen'))),
       h('div', { className: 'card' }, h('h2', {}, 'Status'), h('div', { className: 'wrap' }, h('button', { className: 'pill p', style: 'border:0;cursor:pointer', onclick: () => go('msg') }, `✉ ${unread} ungelesen`), h('button', { className: 'pill tc', style: 'border:0;cursor:pointer', onclick: () => go('abs') }, `⚑ ${ab ?? '–'} offene Absenzen`))))];
+  }
+};
+
+// ---------- Noten ----------
+function subjectCard(s) {
+  const gr = [...(s.grades || [])].sort((x, y) => String(y.date).localeCompare(String(x.date))), st = stats(gr), bad = st.avg != null && st.avg < +S.red;
+  const tIn = h('input', { type: 'number', step: '0.05', value: S.target }), wIn = h('input', { type: 'number', step: '5', min: 5, max: 300, value: S.wt }), out = h('div', { className: 'plan' });
+  const calc = () => {
+    S.target = tIn.value; S.wt = wIn.value; saveS();
+    const t = parseFloat(tIn.value), wt = (parseFloat(wIn.value) || 100) / 100; if (!t) return out.textContent = '';
+    const p = plan(st, t, wt), g = p && fmtG(q4(p.need));
+    out.textContent = !p ? 'Mit 12 weiteren Noten nicht erreichbar.' : p.need <= 1 ? 'Ziel ist schon sicher erreicht.' : p.n === 1 ? `Nächste Note: mind. ${g}` : `Eine Note reicht nicht (max. ${fmtG(10 + +S.plus)}) – du brauchst ${p.n} Noten à mind. ${g}`;
+  };
+  tIn.oninput = wIn.oninput = calc; calc();
+  const sim = h('input', { placeholder: 'z. B. 7+ oder 8,5' }), simW = h('input', { type: 'number', value: 100, step: '5' }), simOut = h('div', { className: 'plan' });
+  const doSim = () => { const v = gnum(sim.value), wt = (parseFloat(simW.value) || 100) / 100; if (v == null) return simOut.textContent = ''; const na = (st.sum + v * wt) / (st.w + wt); simOut.textContent = `Neuer Schnitt: ${rnd(na)}${st.avg != null ? ` (${na - st.avg >= 0 ? '+' : ''}${(na - st.avg).toFixed(2)})` : ''}`; };
+  sim.oninput = simW.oninput = doSim;
+  const fl = (l, el) => h('label', { className: 'mut' }, l, el);
+  return h('details', { className: 'card sub' },
+    h('summary', {}, h('div', {}, h('h2', {}, txt(s.subject)), h('span', { className: 'mut' }, `${gr.filter(g => !g.cancelled).length} Noten ${trend(st)}`)), h('div', { className: 'gavg' + (bad ? ' bad' : '') }, rnd(st.avg))),
+    h('div', { className: 'glist' }, gr.map(g => h('div', { className: 'grow' + (g.cancelled ? ' cancel' : '') }, h('span', {}, String(g.date || '').slice(0, 10)), h('span', { className: 'mut' }, txt(g.type)), h('span', { className: 'mut' }, (g.weight || 100) + ' %'), h('b', { className: 'gv' }, txt(g.grade))))),
+    h('div', { className: 'plan-box' }, h('h2', {}, 'Was wäre wenn?'), h('div', { className: 'two' }, fl('Fiktive Note', sim), fl('Gewichtung %', simW)), simOut),
+    h('div', { className: 'plan-box' }, h('h2', {}, 'Wunschnote'), h('div', { className: 'two' }, fl('Wunschschnitt', tIn), fl('Gewichtung %', wIn)), out));
+}
+V.grades = {
+  title: 'Noten', msg: 'Lade Noten …', key: () => String(semester), req: () => ({ g: ['grades', semester ? { semester } : undefined] }),
+  render: d => {
+    const subs = (d.g?.subjects || []).map(s => ({ s, avg: stats(s.grades || []).avg })), avgs = subs.map(x => x.avg).filter(a => a != null);
+    const total = avgs.length ? avgs.reduce((a, b) => a + b) / avgs.length : null;
+    subs.sort((a, b) => gSort === 'alpha' ? txt(a.s.subject).localeCompare(txt(b.s.subject)) : (b.avg ?? -1) - (a.avg ?? -1));
+    const seg = (items, cur, set) => h('div', { className: 'seg' }, items.map(([v, l]) => h('button', { className: cur === v ? 'on' : '', onclick: () => set(v) }, l)));
+    return [T('Noten'), h('div', { className: 'card row' }, h('div', {}, h('h2', {}, 'Gesamtschnitt'), h('span', { className: 'mut' }, `Ø über ${avgs.length} Fächer`)), h('div', { className: 'gavg' + (total != null && total < +S.red ? ' bad' : '') }, rnd(total))),
+      h('div', { className: 'row', style: 'margin-bottom:12px;flex-wrap:wrap;gap:8px' }, seg([['avg', 'Schnitt'], ['alpha', 'A–Z']], gSort, v => { gSort = v; go('grades'); }), seg([[null, 'Aktuell'], [1, '1. Halbjahr'], [2, '2. Halbjahr']], semester, v => { semester = v; go('grades'); })),
+      ...subs.map(x => subjectCard(x.s))];
   }
 };
 
 // ---------- Kalender ----------
 V.cal = {
-  title: 'Kalender', msg: 'Lade Kalender …', key: () => iso(week),
-  req: () => ({ c: ['calendar', { startDate: iso(week) }], d: ['dashboard', { viewFuture: true }] }),
+  title: 'Kalender', msg: 'Lade Kalender …', key: () => iso(week), req: () => ({ c: ['calendar', { startDate: iso(week) }] }),
   render: D => {
-    const items = flat(D.d), exams = items.filter(isExam).map(i => ({ date: i.date, label: i.label, title: i.label || i.title, type: 'exam' }));
-    const events = parseLessons(D.c, exams);
-    const allday = [...exams, ...items.filter(i => i.homework && !isExam(i)).map(i => ({ date: i.date, title: i.label || i.title, type: 'hw' }))];
+    const events = parseLessons(D.c);
     const shift = n => () => { if (calMode === 'day') { const d = new Date(calDay + 'T12:00'); d.setDate(d.getDate() + n); calDay = iso(d); week = monday(d); } else week.setDate(week.getDate() + 7 * n); go('cal'); };
-    const bar = h('div', { className: 'row', style: 'margin-bottom:12px;flex-wrap:wrap' }, h('div', { className: 'wrap' }, h('button', { className: 'btn tonal', onclick: shift(-1) }, '‹'), h('button', { className: 'btn tonal', onclick: () => { week = monday(new Date()); calDay = iso(new Date()); go('cal'); } }, 'Heute'), h('button', { className: 'btn tonal', onclick: shift(1) }, '›')),
-      h('div', { className: 'seg' }, ['week', 'day'].map(m => h('button', { className: m === calMode ? 'on' : '', onclick: () => { calMode = m; go('cal'); } }, m === 'week' ? 'Woche' : 'Tag'))));
-    const onPick = e => sheet(h('h2', {}, e.title), h('p', { className: 'mut' }, `${e.date} · ${hm(e.start)}–${hm(e.end)}`), e.teacher && h('p', {}, '👤 ', e.teacher), e.room && h('p', {}, '🚪 ', e.room), e.topic && h('p', {}, '📝 ', e.topic), e.type === 'exam' && h('span', { className: 'pill tc' }, 'Schularbeit / Test'),
-      h('details', { className: 'mut', style: 'margin-top:10px' }, h('summary', {}, 'Rohdaten'), h('pre', { style: 'white-space:pre-wrap;font-size:.7rem' }, JSON.stringify(e.raw || {}, null, 1).slice(0, 2500))));
-    return [T('Kalender'), bar, renderCalendar({ week, events, allday, mode: calMode, day: calDay, onPick })];
+    const seg = (items, cur, set) => h('div', { className: 'seg' }, items.map(([v, l]) => h('button', { className: cur === v ? 'on' : '', onclick: () => set(v) }, l)));
+    const bar = h('div', { className: 'row', style: 'margin-bottom:10px;flex-wrap:wrap;gap:8px' }, h('div', { className: 'wrap' }, h('button', { className: 'btn tonal', onclick: shift(-1) }, '‹'), h('button', { className: 'btn tonal', onclick: () => { week = monday(new Date()); calDay = iso(new Date()); go('cal'); } }, 'Heute'), h('button', { className: 'btn tonal', onclick: shift(1) }, '›')),
+      seg([['week', 'Woche'], ['day', 'Tag']], calMode, v => { calMode = v; go('cal'); }));
+    const filt = h('div', { style: 'margin-bottom:12px' }, seg([['all', 'Alle Stunden'], ['tests', 'Nur Tests'], ['hw', 'Mit Hausaufgaben']], calFilter, v => { calFilter = v; go('cal'); }));
+    const onPick = e => sheet(h('h2', {}, e.title), h('p', { className: 'mut' }, `${e.date} · ${e.period}. Stunde · ${hm(e.start)}–${hm(e.end)}${e.kind ? ' · ' + e.kind : ''}`),
+      h('div', { className: 'wrap' }, e.exams.length ? h('span', { className: 'pill tc' }, '⚠ Schularbeit / Test') : null, e.hw.length ? h('span', { className: 'pill p' }, '📝 Hausaufgabe') : null, e.sub ? h('span', { className: 'pill' }, '↔ Supplierung') : null),
+      e.teacher && h('p', {}, '👤 ', e.teacher), e.room && h('p', {}, '🚪 ', e.room),
+      e.contents.length ? h('div', { className: 'card tonal-c' }, h('h2', {}, 'Unterrichtsinhalt'), e.contents.map(c => h('div', { className: 'rich' }, c.label && h('div', { className: 'mut' }, c.label), richText(c.raw)))) : null,
+      [...e.exams, ...e.hw].length ? h('div', { className: 'card tonal-c' }, h('h2', {}, 'Einträge'), [...e.exams, ...e.hw].map(x => h('div', { className: 'rich' }, h('div', { className: 'mut' }, `${txt(x.typeName) || (isHw(x) ? 'Hausaufgabe' : 'Test')}${x.deadline ? ' · bis ' + txt(x.deadline) : ''}`), richText(x.name)))) : null,
+      e.note ? h('div', { className: 'card tonal-c' }, h('h2', {}, 'Notiz'), h('div', { className: 'rich' }, richText(e.note))) : null);
+    return [T('Kalender'), bar, filt, renderCalendar({ week, events, mode: calMode, day: calDay, filter: calFilter, onPick })];
   }
 };
 
@@ -157,7 +185,7 @@ V.hw = {
     for (const d of Array.isArray(D.d) ? D.d : []) {
       if (!d.items?.length) continue;
       const its = flat([d]).filter(i => i.homework || i.type === 'homework');
-      out.push(h('div', { className: 'card' }, h('div', { className: 'row' }, h('h2', {}, d.date), h('button', { className: 'btn tonal', onclick: () => addReminder(d.date, () => go('hw')) }, '+')), its.length ? its.map(i => hwRow(i, () => go('hw'))) : h('p', { className: 'mut' }, 'Keine Hausaufgaben')));
+      out.push(h('div', { className: 'card' }, h('div', { className: 'row' }, h('h2', {}, txt(d.date)), h('button', { className: 'btn tonal', onclick: () => addReminder(d.date, () => go('hw')) }, '+')), its.length ? its.map(i => hwRow(i, () => go('hw'))) : h('p', { className: 'mut' }, 'Keine Hausaufgaben')));
     }
     return out;
   }
@@ -167,22 +195,30 @@ V.hw = {
 V.msg = {
   title: 'Post', msg: 'Lade Mitteilungen …', req: () => ({ m: ['messages'] }),
   render: D => {
-    const msgs = Array.isArray(D.m) ? D.m : [], md = h('div', { className: 'md' + (selMsg != null ? ' open' : '') }), list = h('div', { id: 'list', className: 'card' }), detail = h('div', { id: 'detail', className: 'card' });
-    const unread = msgs.filter(m => !m.timeRead).length; setTimeout(() => { $('n-msg')?.querySelector('.badge')?.remove(); if (unread) $('n-msg')?.append(h('span', { className: 'badge' }, unread)); });
+    const msgs = (Array.isArray(D.m) ? D.m : []).map(m => ({ m, s: `${txt(m.subject)} ${txt(m.fromName)} ${plainPreview(m.text, 2000)}`.toLowerCase(), att: (m.attachments || m.submissions || []).length > 0 }));
+    const md = h('div', { className: 'md' + (selMsg != null ? ' open' : '') }), list = h('div', { id: 'list', className: 'card' }), detail = h('div', { id: 'detail', className: 'card' });
+    const unread = msgs.filter(x => !x.m.timeRead).length; setTimeout(() => { $('n-msg')?.querySelector('.badge')?.remove(); if (unread) $('n-msg')?.append(h('span', { className: 'badge' }, unread)); });
     const open = safe(async m => {
       selMsg = m.id; md.classList.add('open');
       if (!m.timeRead) { m.timeRead = 'x'; await api('mark_message_read', { messageId: m.id }); }
-      const arch = m.label_archived || m.archived || m.rarchived, ta = m.showReply ? h('textarea', { rows: 3, placeholder: 'Antwort …' }) : null;
-      detail.replaceChildren(h('button', { className: 'btn ghost back', onclick: () => { selMsg = null; md.classList.remove('open'); } }, '‹ Zurück'), h('h2', {}, txt(m.subject) || '(ohne Betreff)'), h('p', { className: 'mut' }, `${txt(m.fromName)} · ${(m.timeSent || '').slice(0, 16)}`),
-        h('div', { className: 'rich' }, richText(m.text)), h('div', { className: 'wrap' }, (m.attachments || m.submissions || []).map(s => { const nm = txt(s.originalName) || txt(s.name) || txt(s.fileName) || txt(s.filename) || 'anhang'; return h('button', { className: 'pill', style: 'border:0;cursor:pointer', onclick: safe(async () => { status('Lade Anhang …', true); const p = await invoke('download_attachment', { messageId: m.id, submissionId: s.id, name: nm }); toast('Gespeichert: ' + p); status('Fertig'); }) }, '📎 ' + nm); })), ta,
-        h('div', { className: 'wrap' }, m.showReply && h('button', { className: 'btn', onclick: safe(async () => { await api('reply_message', { messageId: m.id, response: { response: ta.value } }); ta.value = ''; toast('Gesendet'); }) }, 'Antworten'),
+      const arch = m.label_archived || m.archived || m.rarchived;
+      const replyModal = () => { const ta = h('textarea', { rows: 5, placeholder: 'Antwort …' }); sheet(h('h2', {}, 'Antworten'), ta, h('button', { className: 'btn', style: 'width:100%;margin-top:8px', onclick: safe(async () => { await api('reply_message', { messageId: m.id, response: { response: ta.value } }); $('sheet').close(); toast('Gesendet'); }) }, 'Senden')); };
+      detail.replaceChildren(h('button', { className: 'btn ghost back', onclick: () => { selMsg = null; md.classList.remove('open'); } }, '‹ Zurück'), h('h2', {}, txt(m.subject) || '(ohne Betreff)'), h('p', { className: 'mut' }, `${txt(m.fromName)} · ${String(m.timeSent || '').slice(0, 16)}`),
+        h('div', { className: 'rich' }, richText(m.text)),
+        h('div', { className: 'wrap' }, (m.attachments || m.submissions || []).map(s => { const nm = txt(s.originalName) || txt(s.name) || txt(s.fileName) || txt(s.filename) || 'anhang'; return h('button', { className: 'pill', style: 'border:0;cursor:pointer', onclick: safe(async () => { status('Lade Anhang …', true); const p = await invoke('download_attachment', { messageId: m.id, submissionId: s.id, name: nm }); toast('Gespeichert: ' + p); status('Fertig'); }) }, '📎 ' + nm); })),
+        h('div', { className: 'wrap', style: 'margin-top:10px' }, m.showReply && h('button', { className: 'btn', onclick: replyModal }, 'Antworten'),
           m.archiveMessageEnabled ? h('button', { className: 'btn tonal', onclick: safe(async () => { await api('archive_message', { messageId: m.id, archiveType: arch ? 2 : 1 }); selMsg = null; go('msg'); }) }, arch ? 'Zurückholen' : 'Archivieren') : null));
     });
-    list.append(...msgs.map(m => h('div', { className: 'item' + (m.timeRead ? '' : ' unread'), style: 'cursor:pointer', onclick: e => { e.currentTarget.classList.remove('unread'); open(m); } },
-      h('div', {}, h('b', {}, txt(m.subject) || '(ohne Betreff)'), h('div', { className: 'mut' }, txt(m.fromName)), h('div', { className: 'mut' }, plainPreview(m.text, 70))))));
-    detail.append(h('p', { className: 'mut' }, 'Nachricht auswählen'));
-    const cur = msgs.find(m => m.id === selMsg); if (cur) open(cur);
-    md.append(list, detail); return [T('Post'), md];
+    const fill = () => {
+      const q = msgQ.trim().toLowerCase(), rows = msgs.filter(x => (!q || x.s.includes(q)) && (msgF === 'all' || (msgF === 'unread' && !x.m.timeRead) || (msgF === 'att' && x.att)));
+      list.replaceChildren(...(rows.length ? rows.map(({ m }) => h('div', { className: 'item' + (m.timeRead ? '' : ' unread'), style: 'cursor:pointer', onclick: e => { e.currentTarget.classList.remove('unread'); open(m); } },
+        h('div', {}, h('b', {}, txt(m.subject) || '(ohne Betreff)'), h('div', { className: 'mut' }, txt(m.fromName)), h('div', { className: 'mut' }, plainPreview(m.text, 70))))) : [h('p', { className: 'mut' }, 'Keine Treffer')]));
+    };
+    const search = h('input', { type: 'search', placeholder: 'Suchen …', value: msgQ, oninput: e => { msgQ = e.target.value; fill(); } });
+    const segF = h('div', { className: 'seg' }, [['all', 'Alle'], ['unread', 'Ungelesen'], ['att', 'Mit Anhang']].map(([v, l]) => h('button', { className: msgF === v ? 'on' : '', onclick: e => { msgF = v; [...segF.children].forEach(b => b.classList.toggle('on', b === e.currentTarget)); fill(); } }, l)));
+    fill(); detail.append(h('p', { className: 'mut' }, 'Nachricht auswählen'));
+    const cur = msgs.find(x => x.m.id === selMsg); if (cur) open(cur.m);
+    md.append(list, detail); return [T('Post'), h('div', { style: 'margin-bottom:12px' }, search, segF), md];
   }
 };
 
@@ -190,30 +226,38 @@ V.msg = {
 V.abs = {
   title: 'Absenzen', msg: 'Lade Absenzen …', req: () => ({ a: ['absences'] }),
   render: D => {
-    const a = D.a || {}, s = a.statistics || {}, can = !!a.canEdit;
-    let f = null;
+    const a = D.a || {}, s = a.statistics || {}, can = !!a.canEdit; let f = null;
     if (can) {
       f = h('form', { className: 'card' }, h('h2', {}, 'Zukünftige Absenz melden'), h('input', { name: 'startDate', type: 'date', required: true }), h('input', { name: 'endDate', type: 'date', required: true }), h('input', { name: 'startTime', type: 'number', min: 1, value: 1 }), h('input', { name: 'reason', placeholder: 'Grund' }), h('button', { className: 'btn' }, 'Melden'));
       f.onsubmit = safe(async e => { e.preventDefault(); const d = Object.fromEntries(new FormData(f)); d.startTime = +d.startTime; await api('absence_future', d); go('abs'); });
     }
     return [T('Absenzen'), h('div', { className: 'wrap', style: 'margin-bottom:14px' }, h('span', { className: 'pill' }, `Gesamt ${s.counter ?? '–'}`), h('span', { className: 'pill' }, `Verspätungen ${s.delayed ?? '–'}`), h('span', { className: 'pill p' }, `entschuldigt ${s.justified ?? '–'}`), h('span', { className: 'pill tc' }, `offen ${s.notJustified ?? '–'}`), h('span', { className: 'pill' }, `${s.percentage ?? '–'} %`)), f,
-      (a.futureAbsences || []).length ? h('div', { className: 'card' }, h('h2', {}, 'Geplant'), a.futureAbsences.map(x => h('div', { className: 'item' }, h('span', {}, `${x.startDate} – ${x.endDate} ${txt(x.note)}`), can && h('button', { className: 'btn ghost', onclick: safe(async () => { await api('remove_absence_future', { futureAbsence: x }); go('abs'); }) }, 'Zurücknehmen')))) : null,
-      h('div', { className: 'card' }, h('h2', {}, 'Fehlzeiten'), (a.absences || []).length ? a.absences.map(g => h('div', { className: 'item' }, h('div', {}, h('b', {}, g.startDate || g.date || ''), h('div', { className: 'mut' }, txt(g.reason) || 'nicht entschuldigt')),
+      (a.futureAbsences || []).length ? h('div', { className: 'card' }, h('h2', {}, 'Geplant'), a.futureAbsences.map(x => h('div', { className: 'item' }, h('span', {}, `${txt(x.startDate)} – ${txt(x.endDate)} ${txt(x.note)}`), can && h('button', { className: 'btn ghost', onclick: safe(async () => { await api('remove_absence_future', { futureAbsence: x }); go('abs'); }) }, 'Zurücknehmen')))) : null,
+      h('div', { className: 'card' }, h('h2', {}, 'Fehlzeiten'), (a.absences || []).length ? a.absences.map(g => h('div', { className: 'item' }, h('div', {}, h('b', {}, txt(g.startDate) || txt(g.date)), h('div', { className: 'mut' }, txt(g.reason) || 'nicht entschuldigt')),
         !g.reason && can && h('button', { className: 'btn tonal', onclick: safe(async () => { const r = prompt('Begründung:'); if (!r) return; await api('absence_reason', { absenceGroup: { ...g, reason: r } }); go('abs'); }) }, 'Begründen'))) : h('p', { className: 'mut' }, 'Keine Fehlzeiten'))];
   }
 };
-
 
 // ---------- Einstellungen ----------
 V.set = {
   title: 'Optionen', render: () => {
     const field = (l, el) => h('label', { className: 'mut', style: 'display:block;margin-top:8px' }, l, el), num = (k, st) => h('input', { type: 'number', step: st, value: S[k], oninput: e => { S[k] = e.target.value; saveS(); } });
+    const sel = (k, opts) => h('select', { onchange: e => { S[k] = +e.target.value; saveS(); setupSync(); } }, opts.map(([v, l]) => h('option', { value: v, selected: S[k] === v }, l)));
+    const fSub = h('input', { placeholder: 'Fach (z. B. Wirtschaft)' }), fCode = h('input', { placeholder: 'Kürzel', maxLength: 6 });
+    const verEl = h('span', { className: 'mut' }, 'Version …'); invoke('app_version').then(v => { verEl.textContent = 'Version ' + v; }).catch(() => { verEl.textContent = 'Version unbekannt'; });
     return [T('Optionen'),
       h('div', { className: 'card' }, h('h2', {}, 'Design'), h('div', { className: 'wrap' }, Object.entries(THEMES).map(([k, [n, c]]) => h('button', { className: 'sw' + (S.theme === k ? ' on' : ''), title: n, style: `background:${c}`, onclick: () => { S.theme = k; saveS(); go('set'); } }))), h('div', { className: 'row', style: 'margin-top:12px' }, h('span', {}, 'Dunkler Modus'), h('input', { type: 'checkbox', checked: S.mode === 'dark', onchange: e => { S.mode = e.target.checked ? 'dark' : 'light'; saveS(); } }))),
       h('div', { className: 'card' }, h('h2', {}, 'Noten'), field('Rot-Grenze (Schnitt darunter = rot)', num('red', '0.05')), field('Plus-Wert (+)', num('plus', '0.05')), field('Minus-Wert (−)', num('minus', '0.05')), field('Rundung', h('select', { onchange: e => { S.round = e.target.value; saveS(); } }, [['none', 'keine'], ['half', 'auf 0,5'], ['int', 'ganze Note']].map(([v, l]) => h('option', { value: v, selected: S.round === v }, l))))),
-      h('div', { className: 'card' }, h('h2', {}, 'Account & Sync'), h('p', { className: 'mut' }, `Schule: ${S.school}.digitalesregister.it`), field('Auto-Sync (Benachrichtigungen)', h('select', { onchange: e => { S.sync = +e.target.value; saveS(); setupSync(); } }, [[0, 'Aus'], [5, 'alle 5 Min'], [15, 'alle 15 Min'], [30, 'alle 30 Min']].map(([v, l]) => h('option', { value: v, selected: S.sync === v }, l)))),
-        h('button', { className: 'btn tonal', style: 'margin-top:12px;width:100%', onclick: async () => { await invoke('logout'); $('shell').hidden = true; $('login').hidden = false; } }, 'Abmelden & gespeicherte Logindaten löschen'), h('p', { className: 'mut' }, 'Gespeicherte Logindaten liegen verschlüsselt im Windows-Tresor (Anmeldeinformationsverwaltung); das Passwort sieht nur das Rust-Backend.'), h('button', { className: 'btn ghost', style: 'margin-top:8px;width:100%', onclick: () => { Object.keys(localStorage).filter(k => k.startsWith('si.c.')).forEach(k => localStorage.removeItem(k)); toast('Zwischenspeicher geleert'); } }, 'Zwischenspeicher leeren')),
-      h('div', { className: 'card' }, h('h2', {}, 'Gefahrenzone'), h('button', { className: 'btn danger', style: 'width:100%', onclick: () => sheet(h('h2', {}, 'Alles löschen?'), h('p', {}, 'Löscht Login, Zwischenspeicher, Einstellungen und alle lokalen App-Daten unwiderruflich.'), h('button', { className: 'btn danger', style: 'width:100%', onclick: wipeAll }, 'Ja, alles löschen')) }, 'Alles von der App löschen'))];
+      h('div', { className: 'card' }, h('h2', {}, 'Fach-Kürzel'), h('p', { className: 'mut' }, 'Eigene Kürzel überschreiben die automatischen.'),
+        Object.entries(S.abbr || {}).map(([k, v]) => h('div', { className: 'item' }, h('span', {}, `${k} → ${v}`), h('button', { className: 'btn ghost', onclick: () => { delete S.abbr[k]; saveS(); go('set'); } }, '✕'))),
+        fSub, fCode, h('button', { className: 'btn tonal', style: 'margin-top:8px', onclick: () => { const k = fSub.value.trim().toLowerCase(), c = fCode.value.trim().toUpperCase(); if (!k || !c) return; (S.abbr ||= {})[k] = c; saveS(); go('set'); } }, 'Kürzel speichern')),
+      h('div', { className: 'card' }, h('h2', {}, 'Account & Sync'), h('p', { className: 'mut' }, `Schule: ${S.school}.digitalesregister.it`),
+        field('Auto-Aktualisierung der Ansicht', sel('refresh', [[0, 'Aus'], [5, 'alle 5 Min'], [15, 'alle 15 Min'], [30, 'alle 30 Min']])), field('Benachrichtigungen prüfen', sel('sync', [[0, 'Aus'], [5, 'alle 5 Min'], [15, 'alle 15 Min'], [30, 'alle 30 Min']])),
+        h('button', { className: 'btn tonal', style: 'margin-top:12px;width:100%', onclick: async () => { await invoke('logout'); $('shell').hidden = true; $('login').hidden = false; } }, 'Abmelden & gespeicherte Logindaten löschen'),
+        h('p', { className: 'mut' }, 'Gespeicherte Logindaten liegen verschlüsselt im Windows-Tresor; das Passwort sieht nur das Rust-Backend.'),
+        h('button', { className: 'btn ghost', style: 'margin-top:8px;width:100%', onclick: () => { Object.keys(localStorage).filter(k => k.startsWith('si.c.')).forEach(k => localStorage.removeItem(k)); toast('Zwischenspeicher geleert'); } }, 'Zwischenspeicher leeren')),
+      h('div', { className: 'card' }, h('h2', {}, 'Gefahrenzone'), h('button', { className: 'btn danger', style: 'width:100%', onclick: () => sheet(h('h2', {}, 'Alles löschen?'), h('p', {}, 'Löscht Login, Zwischenspeicher, Einstellungen und alle lokalen App-Daten unwiderruflich.'), h('button', { className: 'btn danger', style: 'width:100%', onclick: wipeAll }, 'Ja, alles löschen')) }, 'Alles von der App löschen')),
+      h('div', { className: 'card' }, h('h2', {}, 'Über'), h('div', { className: 'item' }, h('span', {}, 'StudyIt'), verEl))];
   }
 };
 async function wipeAll() {
@@ -229,5 +273,5 @@ $('login').hidden = false;
     if (await invoke('vault_available')) $('remwrap').hidden = false;
     if (await invoke('whoami')) return start();
     if (await invoke('has_saved')) { status('Melde an …', true); await invoke('auto_login'); status('Angemeldet'); start(); }
-  } catch (e) { status('Auto-Login fehlgeschlagen'); $('err').textContent = String(e); }
+  } catch (e) { status('Auto-Login fehlgeschlagen'); $('err').textContent = txt(e); }
 })();

@@ -71,3 +71,6 @@ details.sub>summary::-webkit-details-marker{display:none}details.sub[open]>summa
 .grow:nth-child(odd){background:var(--s2)}.grow .gv{text-align:right;font-size:1.15rem}.grow.cancel{opacity:.45;text-decoration:line-through}
 .plan-box{margin-top:14px;padding:16px;border-radius:26px 26px 26px 10px;background:var(--s2)}.plan-box input{background:var(--s1)}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}.plan{margin-top:8px;font-weight:700}.gavg.bad{background:var(--er);color:#2b0000}
+/* v0.6 */
+.cal .ev .bd{font-weight:400;font-size:.7rem}.cal .ev.exam .bd{font-weight:700}
+input[type=search]{margin-bottom:8px}

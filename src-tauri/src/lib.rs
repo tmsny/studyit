@@ -140,8 +140,9 @@ async fn login(s: State<'_, App>, school: String, user: String, pass: String, tf
 #[tauri::command]
 fn whoami(s: State<'_, App>) -> bool { s.uid.lock().unwrap().is_some() }
 #[tauri::command]
-async fn grades(s: State<'_, App>) -> Result<Value, String> {
+async fn grades(s: State<'_, App>, body: Option<Value>) -> Result<Value, String> {
     let id = s.uid.lock().unwrap().ok_or("UNAUTHORIZED: Nicht eingeloggt")?;
+    if let Some(n) = body.as_ref().and_then(|b| b["semester"].as_u64()) { raw(&s, Method::GET, &format!("?semesterWechsel={n}"), None).await?; }
     post(&s, "api/student/all_subjects", json!({"studentId": id})).await
 }
 #[tauri::command]
@@ -175,6 +176,9 @@ async fn auto_login(s: State<'_, App>) -> Result<i64, String> {
 #[tauri::command]
 fn logout(s: State<'_, App>) { reset(&s); vault::forget(); }
 
+#[tauri::command]
+fn app_version() -> &'static str { env!("CARGO_PKG_VERSION") }
+
 /// Alles löschen: Session, Cookies und sämtliche WebView-Daten.
 #[tauri::command]
 fn wipe(app: tauri::AppHandle, s: State<'_, App>) -> Result<(), String> {
@@ -188,7 +192,7 @@ fn wipe(app: tauri::AppHandle, s: State<'_, App>) -> Result<(), String> {
 pub fn run() {
     tauri::Builder::default()
         .manage(App { client: Mutex::new(new_client()), school: Mutex::new(String::new()), uid: Mutex::new(None), creds: Mutex::new(None), relogin: AsyncMutex::new(()) })
-        .invoke_handler(tauri::generate_handler![login, logout, whoami, vault_available, has_saved, auto_login, wipe, grades, download_attachment, dashboard, calendar, save_reminder, toggle_reminder,
+        .invoke_handler(tauri::generate_handler![login, logout, whoami, vault_available, has_saved, auto_login, app_version, wipe, grades, download_attachment, dashboard, calendar, save_reminder, toggle_reminder,
             delete_reminder, messages, mark_message_read, reply_message, archive_message, absences, absence_future,
             remove_absence_future, absence_reason, unread])
         .run(tauri::generate_context!())

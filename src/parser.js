@@ -1,19 +1,42 @@
 // Parser: Quill-Delta/HTML -> DOM, sichere Textausgabe, Fach-Kürzel
 const URL_RE = /(https?:\/\/[^\s<>"']+)/g;
-function txt(v) {                       // nie "[object Object]"
-  if (v == null) return '';
-  if (typeof v === 'string' || typeof v === 'number') return String(v);
-  if (Array.isArray(v)) return v.map(txt).filter(Boolean).join(', ');
-  if (typeof v === 'object') {
-    for (const k of ['name', 'label', 'title', 'text', 'shortName', 'abbreviation', 'description']) if (v[k] != null && typeof v[k] !== 'object') return String(v[k]);
-    const fn = [v.firstName, v.lastName].filter(Boolean).join(' '); if (fn) return fn;
-    for (const k of ['name', 'label', 'title']) if (v[k]) return txt(v[k]);
+const SKIP_KEY = /(^id$|Id$|_id$|url|href|token|color|uuid|hash|^type$)/i;
+function htmlText(s) {
+  const d = new DOMParser().parseFromString(s, 'text/html');
+  d.querySelectorAll('br').forEach(b => b.replaceWith('\n'));
+  d.querySelectorAll('p,div,li,h1,h2,h3,h4,blockquote').forEach(e => e.append('\n'));
+  return d.body.textContent;
+}
+const deltaPlain = ops => (ops || []).map(o => typeof o.insert === 'string' ? o.insert : '').join('');
+// Zentrale Funktion: macht aus JEDEM Wert lesbaren Text (Quill-Delta, JSON-String, Objekt, HTML) – nie rohes JSON.
+function extractReadableText(raw, depth = 0) {
+  if (raw == null || depth > 5) return '';
+  let x = raw;
+  if (typeof x === 'string') {
+    const t = x.trim();
+    if (t[0] === '{' || t[0] === '[') { try { x = JSON.parse(t); } catch { return /^(\{"|\[\{)/.test(t) ? t.replace(/[{}\[\]"]/g, '') : t; } }
+    else return /<[a-z][\s\S]*>/i.test(x) ? htmlText(x).trim() : x;
+  }
+  if (typeof x === 'number' || typeof x === 'boolean') return String(x);
+  if (Array.isArray(x)) {
+    if (x.length && x.every(o => o && typeof o === 'object' && 'insert' in o)) return deltaPlain(x).trim();
+    return x.map(v => extractReadableText(v, depth + 1)).filter(Boolean).join(', ');
+  }
+  if (typeof x === 'object') {
+    const ops = x.ops || x.delta?.ops; if (ops) return deltaPlain(ops).trim();
+    const fn = [x.firstName, x.lastName].filter(Boolean).join(' '); if (fn) return fn;
+    for (const k of ['name', 'label', 'title', 'text', 'content', 'description', 'subject', 'message', 'shortName', 'abbreviation']) {
+      if (x[k] != null) { const r = extractReadableText(x[k], depth + 1); if (r) return r; }
+    }
+    return Object.entries(x).filter(([k]) => !SKIP_KEY.test(k)).map(([, v]) => (typeof v === 'object' || typeof v === 'string') ? extractReadableText(v, depth + 1) : '').filter(Boolean).join(' · ');
   }
   return '';
 }
+const txt = v => extractReadableText(v).replace(/\s+/g, ' ').trim();
 const ABBR = { mathematik: 'MATH', informatik: 'INF', italienisch: 'ITA', deutsch: 'DEU', englisch: 'ENG', geschichte: 'GES', geografie: 'GEO', geographie: 'GEO', physik: 'PHY', chemie: 'CHE', biologie: 'BIO', religion: 'REL', sport: 'SPO', bewegung: 'BEW', latein: 'LAT', französisch: 'FRA', philosophie: 'PHI', kunst: 'KUN', musik: 'MUS', wirtschaft: 'WIR', recht: 'REC' };
 function abbr(name) {
   const n = txt(name).trim(); if (!n) return '?';
+  const ov = (typeof S !== 'undefined' && S.abbr || {})[n.toLowerCase()]; if (ov) return ov;
   const k = n.toLowerCase().split(/[\s,(\-]/)[0]; if (ABBR[k]) return ABBR[k];
   if (n.length <= 4) return n.toUpperCase();
   const w = n.split(/\s+/).filter(x => x.length > 2);
