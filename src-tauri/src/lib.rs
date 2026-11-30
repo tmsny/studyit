@@ -1,27 +1,84 @@
 use regex::Regex;
+use reqwest::{header::{HeaderMap, HeaderValue, ACCEPT, ORIGIN, REFERER}, Client, Method};
 use serde_json::{json, Value};
 use std::sync::Mutex;
+use tauri::async_runtime::Mutex as AsyncMutex;
 use tauri::{Manager, State};
 
-struct App { client: Mutex<reqwest::Client>, school: Mutex<String>, uid: Mutex<Option<i64>> }
+const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36 StudyIt";
 
-fn new_client() -> reqwest::Client { reqwest::Client::builder().cookie_store(true).build().unwrap() }
-fn reset(s: &App) { *s.client.lock().unwrap() = new_client(); *s.school.lock().unwrap() = String::new(); *s.uid.lock().unwrap() = None; }
+struct App {
+    client: Mutex<Client>,                              // EIN Client mit Cookie-Store für die ganze Sitzung
+    school: Mutex<String>,
+    uid: Mutex<Option<i64>>,                            // currentUserId aus der Startseite
+    creds: Mutex<Option<(String, String)>>,             // nur im RAM, für automatischen Re-Login (nicht bei 2FA)
+    relogin: AsyncMutex<()>,                            // verhindert parallele Re-Logins
+}
 
-fn base(s: &App) -> Result<String, String> {
-    let sc = s.school.lock().unwrap().clone();
-    if sc.is_empty() { return Err("Nicht eingeloggt".into()); }
-    Ok(format!("https://{sc}.digitalesregister.it/v2/"))
+fn new_client() -> Client { Client::builder().cookie_store(true).user_agent(UA).build().unwrap() }
+fn reset(s: &App) {
+    *s.client.lock().unwrap() = new_client();
+    *s.school.lock().unwrap() = String::new();
+    *s.uid.lock().unwrap() = None;
+    *s.creds.lock().unwrap() = None;
+}
+fn hdrs(school: &str) -> HeaderMap {
+    let origin = format!("https://{school}.digitalesregister.it");
+    let mut h = HeaderMap::new();
+    h.insert(ACCEPT, HeaderValue::from_static("application/json, text/plain, */*"));
+    h.insert("x-requested-with", HeaderValue::from_static("XMLHttpRequest"));
+    h.insert(ORIGIN, HeaderValue::from_str(&origin).unwrap());
+    h.insert(REFERER, HeaderValue::from_str(&format!("{origin}/")).unwrap());
+    h
+}
+fn ctx(s: &App) -> Result<(Client, String), String> {
+    let school = s.school.lock().unwrap().clone();
+    if school.is_empty() { return Err("UNAUTHORIZED: Nicht eingeloggt".into()); }
+    Ok((s.client.lock().unwrap().clone(), school))
+}
+async fn raw(s: &App, m: Method, ep: &str, body: Option<&Value>) -> Result<(u16, String), String> {
+    let (c, school) = ctx(s)?;
+    let mut r = c.request(m, format!("https://{school}.digitalesregister.it/v2/{ep}")).headers(hdrs(&school));
+    if let Some(b) = body { r = r.json(b); }
+    let resp = r.send().await.map_err(|e| e.to_string())?;
+    let st = resp.status().as_u16();
+    Ok((st, resp.text().await.map_err(|e| e.to_string())?))
+}
+
+/// Login-Flow: POST api/auth/login -> GET /v2/ (gleicher Client) -> currentUserId
+async fn login_inner(s: &App, school: &str, user: &str, pass: &str, tfa: Option<String>) -> Result<i64, String> {
+    *s.school.lock().unwrap() = school.to_string();
+    let mut b = json!({"username": user, "password": pass});
+    if let Some(t) = tfa.filter(|t| !t.is_empty()) { b["two_factor"] = json!(t); }
+    let (st, t) = raw(s, Method::POST, "api/auth/login", Some(&b)).await?;
+    let v: Value = serde_json::from_str(&t).unwrap_or(Value::Null);
+    if st >= 400 || v["loggedIn"] != json!(true) { return Err("Login fehlgeschlagen (Daten oder 2FA prüfen)".into()); }
+    let (_, page) = raw(s, Method::GET, "", None).await?;
+    let re = Regex::new(r#"currentUserId["']?\s*[:=]\s*["']?(\d+)"#).unwrap();
+    let id: i64 = re.captures(&page).and_then(|c| c[1].parse().ok()).filter(|i| *i != 0).ok_or("Schüler-ID nicht gefunden")?;
+    *s.uid.lock().unwrap() = Some(id);
+    Ok(id)
+}
+async fn relogin(s: &App) -> bool {
+    let _g = s.relogin.lock().await;
+    let creds = s.creds.lock().unwrap().clone();
+    let Some((u, p)) = creds else { return false };
+    let school = s.school.lock().unwrap().clone();
+    login_inner(s, &school, &u, &p, None).await.is_ok()
 }
 async fn post(s: &App, ep: &str, body: Value) -> Result<Value, String> {
-    let c = s.client.lock().unwrap().clone();
-    let r = c.post(format!("{}{}", base(s)?, ep)).json(&body).send().await.map_err(|e| e.to_string())?;
-    if !r.status().is_success() { return Err(format!("HTTP {} bei {}", r.status(), ep)); }
-    let t = r.text().await.map_err(|e| e.to_string())?;
-    Ok(serde_json::from_str(&t).unwrap_or(Value::String(t)))
+    let mut retried = false;
+    loop {
+        let (st, t) = raw(s, Method::POST, ep, Some(&body)).await?;
+        if st == 401 {
+            if !retried { retried = true; if relogin(s).await { continue; } }
+            return Err("UNAUTHORIZED: Sitzung abgelaufen".into());
+        }
+        if !(200..300).contains(&st) { return Err(format!("HTTP {st} bei {ep}")); }
+        return Ok(serde_json::from_str(&t).unwrap_or(Value::String(t)));
+    }
 }
 
-// Einfache Durchreich-Befehle: name -> Endpoint
 macro_rules! pass { ($($name:ident => $ep:expr),* $(,)?) => { $(
     #[tauri::command]
     async fn $name(s: State<'_, App>, body: Option<Value>) -> Result<Value, String> { post(&s, $ep, body.unwrap_or(json!({}))).await }
@@ -48,27 +105,38 @@ async fn login(s: State<'_, App>, school: String, user: String, pass: String, tf
     let school = school.trim().to_lowercase();
     if school.is_empty() || !school.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') { return Err("Ungültige Schule".into()); }
     reset(&s);
-    *s.school.lock().unwrap() = school;
-    let mut b = json!({"username": user, "password": pass});
-    if let Some(t) = tfa.filter(|t| !t.is_empty()) { b["two_factor"] = json!(t); }
-    let r = post(&s, "api/auth/login", b).await?;
-    if r["loggedIn"] != json!(true) { reset(&s); return Err("Login fehlgeschlagen".into()); }
-    let c = s.client.lock().unwrap().clone();
-    let page = c.get(base(&s)?).send().await.map_err(|e| e.to_string())?.text().await.map_err(|e| e.to_string())?;
-    let re = Regex::new(r#"currentUserId["']?\s*[:=]\s*["']?(\d+)"#).unwrap();
-    let id: i64 = re.captures(&page).and_then(|c| c[1].parse().ok()).ok_or("Schüler-ID nicht gefunden")?;
-    *s.uid.lock().unwrap() = Some(id);
-    Ok(id)
+    let has_tfa = tfa.as_deref().map_or(false, |t| !t.is_empty());
+    match login_inner(&s, &school, &user, &pass, tfa).await {
+        Ok(id) => { if !has_tfa { *s.creds.lock().unwrap() = Some((user, pass)); } Ok(id) }
+        Err(e) => { reset(&s); Err(e) }
+    }
 }
 #[tauri::command]
+fn whoami(s: State<'_, App>) -> bool { s.uid.lock().unwrap().is_some() }
+#[tauri::command]
 async fn grades(s: State<'_, App>) -> Result<Value, String> {
-    let id = s.uid.lock().unwrap().ok_or("Nicht eingeloggt")?;
+    let id = s.uid.lock().unwrap().ok_or("UNAUTHORIZED: Nicht eingeloggt")?;
     post(&s, "api/student/all_subjects", json!({"studentId": id})).await
+}
+#[tauri::command]
+async fn download_attachment(app: tauri::AppHandle, s: State<'_, App>, message_id: i64, submission_id: i64, name: String) -> Result<String, String> {
+    let (c, school) = ctx(&s)?;
+    let url = format!("https://{school}.digitalesregister.it/v2/api/message/messageSubmissionDownloadEntry?messageId={message_id}&submissionId={submission_id}");
+    let r = c.get(url).headers(hdrs(&school)).send().await.map_err(|e| e.to_string())?;
+    if r.status().as_u16() == 401 { return Err("UNAUTHORIZED: Sitzung abgelaufen".into()); }
+    if !r.status().is_success() { return Err(format!("HTTP {}", r.status())); }
+    let bytes = r.bytes().await.map_err(|e| e.to_string())?;
+    let fname = std::path::Path::new(&name).file_name().map(|f| f.to_string_lossy().to_string()).filter(|f| !f.is_empty()).unwrap_or_else(|| "anhang".into());
+    let dir = app.path().download_dir().or_else(|_| app.path().app_data_dir()).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let p = dir.join(fname);
+    std::fs::write(&p, &bytes).map_err(|e| e.to_string())?;
+    Ok(p.to_string_lossy().to_string())
 }
 #[tauri::command]
 fn logout(s: State<'_, App>) { reset(&s); }
 
-/// Alles löschen: Session, Cookies und sämtliche WebView-Daten (localStorage, IndexedDB, Cache).
+/// Alles löschen: Session, Cookies und sämtliche WebView-Daten.
 #[tauri::command]
 fn wipe(app: tauri::AppHandle, s: State<'_, App>) -> Result<(), String> {
     reset(&s);
@@ -79,8 +147,8 @@ fn wipe(app: tauri::AppHandle, s: State<'_, App>) -> Result<(), String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .manage(App { client: Mutex::new(new_client()), school: Mutex::new(String::new()), uid: Mutex::new(None) })
-        .invoke_handler(tauri::generate_handler![login, logout, wipe, grades, dashboard, calendar, save_reminder, toggle_reminder,
+        .manage(App { client: Mutex::new(new_client()), school: Mutex::new(String::new()), uid: Mutex::new(None), creds: Mutex::new(None), relogin: AsyncMutex::new(()) })
+        .invoke_handler(tauri::generate_handler![login, logout, whoami, wipe, grades, download_attachment, dashboard, calendar, save_reminder, toggle_reminder,
             delete_reminder, messages, mark_message_read, reply_message, archive_message, absences, absence_future,
             remove_absence_future, absence_reason, unread])
         .run(tauri::generate_context!())

@@ -25,7 +25,7 @@ function parseLessons(data, exams = []) {
   }
   return out;
 }
-function renderCalendar({ week, events, allday, blocks, mode, day, onPick }) {
+function renderCalendar({ week, events, allday, mode, day, onPick }) {
   const days = mode === 'day' ? [day] : [0, 1, 2, 3, 4].map(i => { const d = new Date(week); d.setDate(d.getDate() + i); return iso(d); });
   const H = (CAL.end - CAL.start) * CAL.ppm, today = iso(new Date());
   const wrap = document.createElement('div'); wrap.className = 'cal'; wrap.style.setProperty('--n', days.length);
@@ -39,7 +39,7 @@ function renderCalendar({ week, events, allday, blocks, mode, day, onPick }) {
   for (const d of days) {
     const col = mk('col'); col.style.height = H + 'px';
     for (const y of lines) { const l = mk('hr'); l.style.top = y + 'px'; col.append(l); }
-    const all = [...events.filter(e => e.date === d), ...blocks.filter(b => b.date === d).map(b => { const s = toMin(b.time); return { type: 'block', date: d, start: s, end: s + (+b.dur || 45), title: b.topic, code: '📚', room: '', raw: b }; })];
+    const all = events.filter(e => e.date === d);
     for (const e of all) {
       const b = Object.assign(document.createElement('button'), { className: 'ev ' + e.type });
       b.style.top = Math.max(0, (e.start - CAL.start) * CAL.ppm) + 'px'; b.style.height = Math.max(26, (e.end - e.start) * CAL.ppm - 3) + 'px';

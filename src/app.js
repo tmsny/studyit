@@ -26,7 +26,7 @@ $('login').onsubmit = async e => {
     S.school = $('school').value; saveS(); $('pass').value = ''; status('Angemeldet'); start();
   } catch (x) { $('err').textContent = String(x); status('Login fehlgeschlagen'); }
 };
-const NAV = [['home', '⌂', 'Start'], ['grades', '★', 'Noten'], ['cal', '▦', 'Kalender'], ['hw', '✓', 'Aufgaben'], ['msg', '✉', 'Post'], ['abs', '⚑', 'Absenzen'], ['study', '⏱', 'Lernen'], ['set', '⚙', 'Optionen']];
+const NAV = [['home', '⌂', 'Start'], ['grades', '★', 'Noten'], ['cal', '▦', 'Kalender'], ['hw', '✓', 'Aufgaben'], ['msg', '✉', 'Post'], ['abs', '⚑', 'Absenzen'], ['set', '⚙', 'Optionen']];
 let view = 'home', week = monday(new Date()), calMode = 'week', calDay = iso(new Date()), hwFuture = true, syncT, lastUnread = null, selMsg = null, seq = 0;
 function start() {
   $('login').hidden = true; $('shell').hidden = false;
@@ -53,6 +53,7 @@ async function go(v) {
   const data = {}; let ok = 0, err = '';
   res.forEach((r, i) => { if (r.status === 'fulfilled') { data[names[i]] = r.value; ok++; } else { err = String(r.reason); data[names[i]] = cached?.[names[i]]; } });
   if (!ok) {
+    if (err.includes('UNAUTHORIZED')) { $('shell').hidden = true; $('login').hidden = false; $('err').textContent = 'Sitzung abgelaufen – bitte neu anmelden'; return status('Abgemeldet'); }
     if (cached) return status('Offline – zeige Zwischenspeicher');
     paint([T(def.title), h('div', { className: 'card err' }, err, h('div', {}, h('button', { className: 'btn', style: 'margin-top:10px', onclick: () => go(v) }, 'Erneut versuchen')))]); return status('Fehler');
   }
@@ -73,33 +74,21 @@ const V = {};
 V.grades = {
   title: 'Noten', msg: 'Lade Noten …', req: () => ({ g: ['grades'] }),
   render: d => [T('Noten'), ...(d.g?.subjects || []).map(s => {
-    const gr = s.grades || [], st = stats(gr), inp = h('input', { type: 'number', step: '0.1', placeholder: 'Zielschnitt', value: parseFloat(S.target) || '' }), res = h('div', { className: 'mut' });
-    const calc = () => { const t = parseFloat(inp.value); res.textContent = t && st.w ? `Nächster Test (Gewicht 100 %): mind. ${(t * (st.w + 1) - st.sum).toFixed(2)}` : ''; };
-    inp.oninput = calc; calc();
+    const gr = s.grades || [], st = stats(gr);
     return h('div', { className: 'card' }, h('div', { className: 'row' }, h('div', {}, h('h2', {}, txt(s.subject)), h('span', { className: 'mut' }, `${gr.filter(g => !g.cancelled).length} Noten ${trend(st)}`)), h('div', { className: 'gavg' }, rnd(st.avg))),
-      h('div', { className: 'wrap', style: 'margin:10px 0' }, gr.map(g => h('span', { className: 'gc' + (g.cancelled ? ' cancel' : ''), title: `${txt(g.type)} ${g.date || ''}` }, txt(g.grade), h('small', {}, g.weight ? g.weight + ' %' : '100 %')))), inp, res);
+      h('div', { className: 'wrap', style: 'margin-top:10px' }, gr.map(g => h('span', { className: 'gc' + (g.cancelled ? ' cancel' : ''), title: txt(g.type) }, txt(g.grade), h('small', {}, [g.date, txt(g.type), g.weight ? g.weight + ' %' : ''].filter(Boolean).join(' · '))))));
   })]
 };
 
 // ---------- Dashboard-Helfer ----------
 const isExam = i => i.type !== 'homework' && /schularbeit|test|prüfung|arbeit|exam|verifica/i.test(`${txt(i.type)} ${txt(i.title)} ${txt(i.subtitle)}`);
 const flat = days => (Array.isArray(days) ? days : []).flatMap(d => (d.items || []).map(i => ({ ...i, date: d.date, label: txt(i.label), title: txt(i.title), subtitle: txt(i.subtitle) })));
-function countdown(date) {
-  const el = h('div', { className: 'big' }), tick = () => { const ms = date - Date.now(); if (ms <= 0) return el.textContent = 'jetzt'; el.textContent = `${Math.floor(ms / 864e5)}d ${pad(Math.floor(ms / 36e5) % 24)}:${pad(Math.floor(ms / 6e4) % 60)}:${pad(Math.floor(ms / 1e3) % 60)}`; };
-  tick(); const t = setInterval(() => el.isConnected ? tick() : clearInterval(t), 1000); return el;
-}
 function hwRow(i, again) {
   const loc = ls('si.hw', {}), done = i.checkable ? !!i.checked : !!loc[i.id], cb = h('input', { type: 'checkbox', checked: done });
   const row = h('div', { className: 'item' + (done ? ' done' : '') }, h('div', {}, h('b', {}, i.label || i.title), h('div', { className: 'mut' }, i.subtitle)),
     h('div', { className: 'wrap' }, i.deleteable && h('button', { className: 'btn ghost', onclick: safe(async () => { await api('delete_reminder', { id: i.id }); again?.(); }) }, '🗑'), cb));
   cb.onchange = safe(async () => { if (i.checkable) await api('toggle_reminder', { id: i.id, value: cb.checked }); else { loc[i.id] = cb.checked; save('si.hw', loc); } row.classList.toggle('done', cb.checked); });
   return row;
-}
-function planSheet(pre = {}) {
-  const f = h('form', {}, h('h2', {}, 'Lernblock planen'), h('input', { name: 'topic', placeholder: 'Fach / Thema', value: pre.topic || '', required: true }), h('input', { name: 'date', type: 'date', value: pre.date || iso(new Date()), required: true }),
-    h('input', { name: 'time', type: 'time', value: '16:00', required: true }), h('input', { name: 'dur', type: 'number', value: 45, min: 5, step: 5 }), h('button', { className: 'btn', style: 'width:100%;margin-top:8px' }, 'Eintragen'));
-  f.onsubmit = e => { e.preventDefault(); const b = ls('si.blocks', []); b.push({ ...Object.fromEntries(new FormData(f)), id: Date.now() }); save('si.blocks', b); $('sheet').close(); toast('Lernblock gespeichert'); if (view === 'cal' || view === 'study') go(view); };
-  sheet(f);
 }
 
 V.home = {
@@ -111,13 +100,13 @@ V.home = {
     const lessons = parseLessons(D.c, []).filter(e => e.date === today).sort((a, b) => a.start - b.start);
     const hw = items.filter(i => i.homework && !i.checked && i.date >= today).slice(0, 6);
     const unread = (Array.isArray(D.m) ? D.m : []).filter(m => !m.timeRead).length, ab = D.a?.statistics?.notJustified;
-    const x = exams[0], name = x && (x.i.label || x.i.title);
-    const hero = h('div', { className: 'hero wide' }, h('div', { className: 'mut' }, x ? 'Nächste Schularbeit' : 'Entspannt'), h('h1', { className: 'display' }, x ? name : 'Keine Schularbeit in Sicht'),
-      x && h('button', { className: 'circle', title: 'Lernen starten', onclick: () => planSheet({ topic: name }) }, '▶'), x && countdown(x.t));
-    return [T('Hallo 👋'), h('div', { className: 'bento' }, hero,
+    const f = h('form', { className: 'card' }, h('h2', {}, 'Erinnerung'), h('input', { name: 'text', placeholder: 'Neue Erinnerung …', required: true }), h('input', { name: 'date', type: 'date', value: today }), h('button', { className: 'btn' }, 'Speichern'));
+    f.onsubmit = safe(async e => { e.preventDefault(); await api('save_reminder', Object.fromEntries(new FormData(f))); go('home'); });
+    return [T('Hallo 👋'), h('div', { className: 'bento' },
+      h('div', { className: 'hero wide' }, h('div', { className: 'mut' }, 'Anstehende Tests'), exams.length ? exams.slice(0, 3).map(x => h('div', { className: 'item' }, h('b', {}, x.i.label || x.i.title), h('span', { className: 'pill tc' }, iso(x.t)))) : h('h1', { className: 'display' }, 'Keine Tests in Sicht')),
       h('div', { className: 'card' }, h('h2', {}, 'Heute'), lessons.length ? lessons.map(l => h('div', { className: 'item' }, h('span', {}, h('span', { className: 'pill p' }, l.code), ' ', l.room), h('span', { className: 'mut' }, `${hm(l.start)}–${hm(l.end)}`))) : h('p', { className: 'mut' }, 'Keine Stunden')),
-      h('div', { className: 'card' }, h('h2', {}, 'Hausaufgaben'), hw.length ? hw.map(i => hwRow(i)) : h('p', { className: 'mut' }, 'Alles erledigt 🎉')),
-      h('div', { className: 'card' }, h('h2', {}, 'Status'), h('div', { className: 'wrap' }, h('button', { className: 'pill p', style: 'border:0;cursor:pointer', onclick: () => go('msg') }, `✉ ${unread} ungelesen`), h('button', { className: 'pill tc', style: 'border:0;cursor:pointer', onclick: () => go('abs') }, `⚑ ${ab ?? '–'} offene Absenzen`))))];
+      h('div', { className: 'card' }, h('h2', {}, 'Hausaufgaben'), hw.length ? hw.map(i => hwRow(i, () => go('home'))) : h('p', { className: 'mut' }, 'Alles erledigt 🎉')),
+      h('div', { className: 'card' }, h('h2', {}, 'Status'), h('div', { className: 'wrap' }, h('button', { className: 'pill p', style: 'border:0;cursor:pointer', onclick: () => go('msg') }, `✉ ${unread} ungelesen`), h('button', { className: 'pill tc', style: 'border:0;cursor:pointer', onclick: () => go('abs') }, `⚑ ${ab ?? '–'} offene Absenzen`))), f)];
   }
 };
 
@@ -127,19 +116,14 @@ V.cal = {
   req: () => ({ c: ['calendar', { startDate: iso(week) }], d: ['dashboard', { viewFuture: true }] }),
   render: D => {
     const items = flat(D.d), exams = items.filter(isExam).map(i => ({ date: i.date, label: i.label, title: i.label || i.title, type: 'exam' }));
-    const events = parseLessons(D.c, exams), blocks = ls('si.blocks', []);
+    const events = parseLessons(D.c, exams);
     const allday = [...exams, ...items.filter(i => i.homework && !isExam(i)).map(i => ({ date: i.date, title: i.label || i.title, type: 'hw' }))];
     const shift = n => () => { if (calMode === 'day') { const d = new Date(calDay + 'T12:00'); d.setDate(d.getDate() + n); calDay = iso(d); week = monday(d); } else week.setDate(week.getDate() + 7 * n); go('cal'); };
     const bar = h('div', { className: 'row', style: 'margin-bottom:12px;flex-wrap:wrap' }, h('div', { className: 'wrap' }, h('button', { className: 'btn tonal', onclick: shift(-1) }, '‹'), h('button', { className: 'btn tonal', onclick: () => { week = monday(new Date()); calDay = iso(new Date()); go('cal'); } }, 'Heute'), h('button', { className: 'btn tonal', onclick: shift(1) }, '›')),
       h('div', { className: 'seg' }, ['week', 'day'].map(m => h('button', { className: m === calMode ? 'on' : '', onclick: () => { calMode = m; go('cal'); } }, m === 'week' ? 'Woche' : 'Tag'))));
-    const onPick = e => {
-      const r = e.raw || {};
-      sheet(h('h2', {}, e.title), h('p', { className: 'mut' }, `${e.date} · ${hm(e.start)}–${hm(e.end)}`), e.teacher && h('p', {}, '👤 ', e.teacher), e.room && h('p', {}, '🚪 ', e.room), e.topic && h('p', {}, '📝 ', e.topic), e.type === 'exam' && h('span', { className: 'pill tc' }, 'Schularbeit / Test'),
-        e.type === 'block' ? h('button', { className: 'btn danger', style: 'margin-top:10px', onclick: () => { save('si.blocks', blocks.filter(b => b.id !== r.id)); $('sheet').close(); go('cal'); } }, 'Lernblock löschen')
-          : h('button', { className: 'btn', style: 'margin:10px 0;width:100%', onclick: () => { $('sheet').close(); planSheet({ topic: e.title, date: e.date }); } }, 'Lernblock hierfür planen'),
-        e.type !== 'block' && h('details', { className: 'mut' }, h('summary', {}, 'Rohdaten'), h('pre', { style: 'white-space:pre-wrap;font-size:.7rem' }, JSON.stringify(r, null, 1).slice(0, 2500))));
-    };
-    return [T('Kalender'), bar, renderCalendar({ week, events, allday, blocks, mode: calMode, day: calDay, onPick })];
+    const onPick = e => sheet(h('h2', {}, e.title), h('p', { className: 'mut' }, `${e.date} · ${hm(e.start)}–${hm(e.end)}`), e.teacher && h('p', {}, '👤 ', e.teacher), e.room && h('p', {}, '🚪 ', e.room), e.topic && h('p', {}, '📝 ', e.topic), e.type === 'exam' && h('span', { className: 'pill tc' }, 'Schularbeit / Test'),
+      h('details', { className: 'mut', style: 'margin-top:10px' }, h('summary', {}, 'Rohdaten'), h('pre', { style: 'white-space:pre-wrap;font-size:.7rem' }, JSON.stringify(e.raw || {}, null, 1).slice(0, 2500))));
+    return [T('Kalender'), bar, renderCalendar({ week, events, allday, mode: calMode, day: calDay, onPick })];
   }
 };
 
@@ -167,7 +151,7 @@ V.msg = {
       if (!m.timeRead) { m.timeRead = 'x'; await api('mark_message_read', { messageId: m.id }); }
       const ta = h('textarea', { rows: 3, placeholder: 'Antwort …' });
       detail.replaceChildren(h('button', { className: 'btn ghost back', onclick: () => { selMsg = null; md.classList.remove('open'); } }, '‹ Zurück'), h('h2', {}, txt(m.subject) || '(ohne Betreff)'), h('p', { className: 'mut' }, `${txt(m.fromName)} · ${(m.timeSent || '').slice(0, 16)}`),
-        h('div', { className: 'rich' }, richText(m.text)), h('div', { className: 'wrap' }, (m.submissions || []).map(s => h('span', { className: 'pill' }, '📎 ' + (txt(s.originalName) || txt(s.name) || txt(s.filename) || 'Anhang')))), ta,
+        h('div', { className: 'rich' }, richText(m.text)), h('div', { className: 'wrap' }, (m.attachments || m.submissions || []).map(s => { const nm = txt(s.originalName) || txt(s.name) || txt(s.fileName) || txt(s.filename) || 'anhang'; return h('button', { className: 'pill', style: 'border:0;cursor:pointer', onclick: safe(async () => { status('Lade Anhang …', true); const p = await invoke('download_attachment', { messageId: m.id, submissionId: s.id, name: nm }); toast('Gespeichert: ' + p); status('Fertig'); }) }, '📎 ' + nm); })), ta,
         h('div', { className: 'wrap' }, h('button', { className: 'btn', onclick: safe(async () => { await api('reply_message', { messageId: m.id, response: { response: ta.value } }); ta.value = ''; toast('Gesendet'); }) }, 'Antworten'),
           h('button', { className: 'btn tonal', onclick: safe(async () => { await api('archive_message', { messageId: m.id, archiveType: m.label_archived ? 2 : 1 }); selMsg = null; go('msg'); }) }, m.label_archived ? 'Zurückholen' : 'Archivieren')));
     });
@@ -193,11 +177,6 @@ V.abs = {
   }
 };
 
-// ---------- Lernblöcke ----------
-V.study = {
-  title: 'Lernen', render: () => { const b = ls('si.blocks', []).sort((x, y) => (x.date + x.time).localeCompare(y.date + y.time));
-    return [T('Lernen'), h('button', { className: 'btn', onclick: () => planSheet() }, '+ Lernblock'), h('div', { className: 'card', style: 'margin-top:14px' }, b.length ? b.map(x => h('div', { className: 'item' }, h('div', {}, h('b', {}, x.topic), h('div', { className: 'mut' }, `${x.date} ${x.time} · ${x.dur} min`)), h('button', { className: 'btn ghost', onclick: () => { save('si.blocks', b.filter(y => y.id !== x.id)); go('study'); } }, '✕'))) : h('p', { className: 'mut' }, 'Noch keine Lernblöcke'))]; }
-};
 
 // ---------- Einstellungen ----------
 V.set = {
@@ -205,10 +184,10 @@ V.set = {
     const field = (l, el) => h('label', { className: 'mut', style: 'display:block;margin-top:8px' }, l, el), num = (k, st) => h('input', { type: 'number', step: st, value: S[k], oninput: e => { S[k] = e.target.value; saveS(); } });
     return [T('Optionen'),
       h('div', { className: 'card' }, h('h2', {}, 'Design'), h('div', { className: 'wrap' }, Object.entries(THEMES).map(([k, [n, c]]) => h('button', { className: 'sw' + (S.theme === k ? ' on' : ''), title: n, style: `background:${c}`, onclick: () => { S.theme = k; saveS(); go('set'); } }))), h('div', { className: 'row', style: 'margin-top:12px' }, h('span', {}, 'Dunkler Modus'), h('input', { type: 'checkbox', checked: S.mode === 'dark', onchange: e => { S.mode = e.target.checked ? 'dark' : 'light'; saveS(); } }))),
-      h('div', { className: 'card' }, h('h2', {}, 'Noten'), field('Ziel-Durchschnitt', num('target', '0.1')), field('Plus-Wert (+)', num('plus', '0.05')), field('Minus-Wert (−)', num('minus', '0.05')), field('Rundung', h('select', { onchange: e => { S.round = e.target.value; saveS(); } }, [['none', 'keine'], ['half', 'auf 0,5'], ['int', 'ganze Note']].map(([v, l]) => h('option', { value: v, selected: S.round === v }, l))))),
+      h('div', { className: 'card' }, h('h2', {}, 'Noten'), field('Plus-Wert (+)', num('plus', '0.05')), field('Minus-Wert (−)', num('minus', '0.05')), field('Rundung', h('select', { onchange: e => { S.round = e.target.value; saveS(); } }, [['none', 'keine'], ['half', 'auf 0,5'], ['int', 'ganze Note']].map(([v, l]) => h('option', { value: v, selected: S.round === v }, l))))),
       h('div', { className: 'card' }, h('h2', {}, 'Account & Sync'), h('p', { className: 'mut' }, `Schule: ${S.school}.digitalesregister.it`), field('Auto-Sync (Benachrichtigungen)', h('select', { onchange: e => { S.sync = +e.target.value; saveS(); setupSync(); } }, [[0, 'Aus'], [5, 'alle 5 Min'], [15, 'alle 15 Min'], [30, 'alle 30 Min']].map(([v, l]) => h('option', { value: v, selected: S.sync === v }, l)))),
         h('button', { className: 'btn tonal', style: 'margin-top:12px;width:100%', onclick: async () => { await invoke('logout'); $('shell').hidden = true; $('login').hidden = false; } }, 'Abmelden'), h('button', { className: 'btn ghost', style: 'margin-top:8px;width:100%', onclick: () => { Object.keys(localStorage).filter(k => k.startsWith('si.c.')).forEach(k => localStorage.removeItem(k)); toast('Zwischenspeicher geleert'); } }, 'Zwischenspeicher leeren')),
-      h('div', { className: 'card' }, h('h2', {}, 'Gefahrenzone'), h('button', { className: 'btn danger', style: 'width:100%', onclick: () => sheet(h('h2', {}, 'Alles löschen?'), h('p', {}, 'Löscht Login, Zwischenspeicher, Lernblöcke, Einstellungen und alle lokalen App-Daten unwiderruflich.'), h('button', { className: 'btn danger', style: 'width:100%', onclick: wipeAll }, 'Ja, alles löschen')) }, 'Alles von der App löschen'))];
+      h('div', { className: 'card' }, h('h2', {}, 'Gefahrenzone'), h('button', { className: 'btn danger', style: 'width:100%', onclick: () => sheet(h('h2', {}, 'Alles löschen?'), h('p', {}, 'Löscht Login, Zwischenspeicher, Einstellungen und alle lokalen App-Daten unwiderruflich.'), h('button', { className: 'btn danger', style: 'width:100%', onclick: wipeAll }, 'Ja, alles löschen')) }, 'Alles von der App löschen'))];
   }
 };
 async function wipeAll() {
@@ -219,3 +198,4 @@ async function wipeAll() {
   location.reload();
 }
 $('login').hidden = false;
+invoke('whoami').then(ok => { if (ok) start(); }).catch(() => { });
