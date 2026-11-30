@@ -13,7 +13,12 @@
   <label id="remwrap" class="mut" hidden style="display:flex;gap:10px;align-items:center;margin-top:10px"><input type="checkbox" id="remember"> Angemeldet bleiben (verschlüsselt im Windows-Tresor)</label>
   <button class="btn" style="width:100%;margin-top:10px">Anmelden</button><p id="err" class="err"></p>
 </form>
-<div id="shell" hidden><nav id="nav"></nav><main id="main"></main></div>
+<div id="shell" hidden>
+  <div id="topbar"><span class="brand">StudyIt</span><div class="top-actions">
+    <button id="btn-changelog" class="top-btn" title="Was ist neu" aria-label="Changelog">📣</button>
+    <button id="btn-bell" class="top-btn" title="Benachrichtigungen" aria-label="Benachrichtigungen">🔔<span id="bell-badge" hidden></span></button>
+  </div></div>
+  <nav id="nav"></nav><main id="main"></main></div>
 <dialog id="sheet"></dialog><div id="toast"></div><div id="status"></div>
 <script src="theme.js"></script><script src="parser.js"></script><script src="calendar.js"></script><script src="app.js"></script>
 </body></html>

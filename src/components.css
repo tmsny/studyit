@@ -2,14 +2,14 @@
 body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.45 system-ui,"Segoe UI",Roboto,sans-serif;transition:background .3s var(--ease)}
 h1.display{font-size:clamp(2rem,4vw,3rem);font-weight:800;letter-spacing:-.03em;line-height:1.05;margin:8px 0 16px}
 h2{font-size:1.05rem;font-weight:700;margin:0 0 8px}.mut{color:var(--mut);font-size:.85rem}.big{font-size:2.2rem;font-weight:800;letter-spacing:-.03em}
-#shell{min-height:100vh;display:grid}#main{padding:calc(env(safe-area-inset-top) + 16px) 16px calc(110px + env(safe-area-inset-bottom));max-width:1100px;width:100%;margin:auto}
+#shell{min-height:100vh;display:grid}#main{padding:calc(env(safe-area-inset-top) + 66px) 16px calc(110px + env(safe-area-inset-bottom));max-width:1100px;width:100%;margin:auto}
 /* Nav: Pill-Bar (Mobile) */
 #nav{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom));display:flex;gap:2px;padding:6px;background:var(--s2);border-radius:9999px;box-shadow:0 6px 24px #0006;z-index:20;max-width:96vw}
 #nav button{display:flex;align-items:center;gap:6px;border:0;background:none;color:var(--mut);padding:10px 12px;border-radius:9999px;font-size:1.1rem;cursor:pointer;transition:all .35s var(--ease)}
 #nav button .l{display:none;font-size:.8rem;font-weight:700}
 #nav button.on{background:var(--pc);color:var(--fg)}#nav button.on .l{display:inline}#nav button:active{transform:scale(.92)}
 #nav .badge{background:var(--p);color:var(--onp);border-radius:9999px;font-size:.65rem;padding:0 6px;font-weight:800}
-@media(min-width:840px){#shell{grid-template-columns:96px 1fr}#main{padding:32px 32px 32px}
+@media(min-width:840px){#shell{grid-template-columns:96px 1fr}#main{padding:64px 32px 32px}
  #nav{position:sticky;top:0;transform:none;left:auto;bottom:auto;height:100vh;flex-direction:column;align-items:center;justify-content:center;gap:10px;border-radius:0 28px 28px 0;box-shadow:none;background:var(--s1);max-width:none}
  #nav button{flex-direction:column;gap:2px;padding:10px 8px;border-radius:20px;width:72px;font-size:1.3rem}#nav button .l{display:block;font-size:.65rem}}
 /* Karten, Bento */
@@ -46,10 +46,10 @@ input[type=checkbox]:checked{background:var(--p);box-shadow:none}input[type=chec
 dialog{border:0;border-radius:32px;background:var(--s1);color:var(--fg);padding:22px;width:min(520px,94vw);max-height:90vh;overflow:auto}
 dialog::backdrop{background:#0008}
 @media(max-width:839px){dialog{margin:auto 0 0;width:100%;max-width:none;border-radius:32px 32px 0 0}}
-#toast{position:fixed;top:calc(env(safe-area-inset-top) + 12px);left:50%;transform:translateX(-50%);background:var(--p);color:var(--onp);padding:10px 20px;border-radius:9999px;font-weight:700;z-index:50;display:none}
+#toast{position:fixed;top:calc(env(safe-area-inset-top) + 62px);left:50%;transform:translateX(-50%);background:var(--p);color:var(--onp);padding:10px 20px;border-radius:9999px;font-weight:700;z-index:50;display:none}
 #login{max-width:420px;margin:12vh auto;padding:0 16px}
 /* v0.3 Expressive-Erweiterungen */
-#status{position:fixed;top:calc(env(safe-area-inset-top) + 10px);right:14px;background:var(--s2);color:var(--fg);padding:6px 14px;border-radius:9999px;font-size:.8rem;font-weight:700;z-index:40;opacity:0;transform:translateY(-8px);transition:all .35s var(--ease);pointer-events:none}
+#status{position:fixed;top:calc(env(safe-area-inset-top) + 62px);right:14px;background:var(--s2);color:var(--fg);padding:6px 14px;border-radius:9999px;font-size:.8rem;font-weight:700;z-index:40;opacity:0;transform:translateY(-8px);transition:all .35s var(--ease);pointer-events:none}
 #status.show{opacity:1;transform:none}
 .sk{border-radius:12px;background:linear-gradient(90deg,var(--s2) 25%,var(--pc) 50%,var(--s2) 75%);background-size:200% 100%;animation:shim 1.3s linear infinite}
 @keyframes shim{to{background-position:-200% 0}}
@@ -74,3 +74,11 @@ details.sub>summary::-webkit-details-marker{display:none}details.sub[open]>summa
 /* v0.6 */
 .cal .ev .bd{font-weight:400;font-size:.7rem}.cal .ev.exam .bd{font-weight:700}
 input[type=search]{margin-bottom:8px}
+/* v0.7.2 Topbar, Glocke, Benachrichtigungen */
+#topbar{position:fixed;top:0;left:0;right:0;z-index:30;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:calc(env(safe-area-inset-top) + 10px) 16px 10px;background:linear-gradient(var(--bg) 55%,transparent);pointer-events:none}
+#topbar .brand{font-weight:900;letter-spacing:-.03em;font-size:1.1rem;pointer-events:auto}
+#topbar .top-actions{display:flex;gap:8px;pointer-events:auto}
+.top-btn{position:relative;border:0;background:var(--s2);color:var(--fg);width:42px;height:42px;border-radius:9999px;font-size:1.05rem;cursor:pointer;display:grid;place-items:center;transition:transform .25s var(--ease)}
+.top-btn:active{transform:scale(.9)}
+#bell-badge{position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;padding:0 5px;border-radius:9999px;background:var(--er);color:#000;font-size:.65rem;font-weight:800;display:grid;place-items:center}
+@media(min-width:840px){#topbar{left:96px}}

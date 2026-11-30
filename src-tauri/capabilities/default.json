@@ -3,5 +3,5 @@
   "identifier": "default",
   "description": "Standardrechte für das Hauptfenster",
   "windows": ["main"],
-  "permissions": ["core:default", "updater:default", "process:allow-restart"]
+  "permissions": ["core:default", "updater:default", "process:allow-restart", "notification:default"]
 }

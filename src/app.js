@@ -53,15 +53,107 @@ async function checkUpdate(manual) {
     );
   } catch (e) { if (manual) toast(txt(e)); }
 }
+// ---------- Changelog ----------
+const CHANGELOG = [
+  { v: '0.7.2', items: [
+    'Glocke oben zeigt neue Mitteilungen, Absenzen und Noten.',
+    'Benachrichtigungs-Panel mit direkter Navigation zu den neuen Einträgen.',
+    'System-Benachrichtigungen (Windows) und Changelog („Was ist neu“) hinzugefügt.'
+  ] },
+  { v: '0.7.1', items: ['Automatische Updates über GitHub Releases.'] },
+  { v: '0.7.0', items: ['Updater-Grundlage und Windows-Tresor für Logindaten.'] },
+  { v: '0.6.0', items: ['Versionsanzeige in den Optionen.'] }
+];
+function showChangelog() {
+  const cur = CHANGELOG[0]?.v;
+  sheet(
+    h('h2', {}, 'Was ist neu'),
+    ...CHANGELOG.map(c => h('div', { style: 'margin-bottom:14px' },
+      h('div', { className: 'row' }, h('b', {}, 'Version ' + c.v), c.v === cur ? h('span', { className: 'pill p' }, 'Aktuell') : null),
+      h('ul', { style: 'margin:6px 0 0;padding-left:18px' }, c.items.map(i => h('li', {}, i)))))
+  );
+}
+async function maybeChangelog() {
+  try {
+    const v = await invoke('app_version');
+    const last = ls('si.lastVersion', null);
+    save('si.lastVersion', v);
+    if (last && last !== v) setTimeout(showChangelog, 800);
+  } catch { }
+}
+
+// ---------- Benachrichtigungen / Glocke ----------
+const NEWS_KEY = 'si.news', SEEN_KEY = 'si.seen';
+let news = ls(NEWS_KEY, []);
+const kindIcon = k => k === 'msg' ? '✉' : k === 'abs' ? '⚑' : '★';
+function bellRender() {
+  const b = $('bell-badge'); if (!b) return;
+  b.hidden = news.length === 0;
+  b.textContent = news.length > 9 ? '9+' : String(news.length);
+}
+function markNewsRead() { news = []; save(NEWS_KEY, news); bellRender(); }
+async function osNotify(list) {
+  const N = window.__TAURI__?.notification; if (!N) return;
+  try {
+    let ok = await N.isPermissionGranted();
+    if (!ok) ok = (await N.requestPermission()) === 'granted';
+    if (!ok) return;
+    await N.sendNotification({ title: 'StudyIt', body: list.slice(0, 3).map(x => x.label).join(' · ') });
+  } catch { }
+}
+function pushNews(fresh) {
+  if (!fresh.length) return;
+  for (const f of fresh) f.at = Date.now();
+  news.push(...fresh); save(NEWS_KEY, news); bellRender();
+  toast(`${fresh.length} neue ${fresh.length === 1 ? 'Benachrichtigung' : 'Benachrichtigungen'}`);
+  osNotify(fresh);
+}
+function ingest(kind, items, view) {
+  if (!items) return;
+  const seen = ls(SEEN_KEY, {});
+  if (!seen[kind]) { seen[kind] = items.map(i => i.key); save(SEEN_KEY, seen); return; }
+  const set = new Set(seen[kind]), fresh = [];
+  for (const it of items) if (!set.has(it.key)) { set.add(it.key); fresh.push({ ...it, kind, view }); }
+  seen[kind] = [...set]; save(SEEN_KEY, seen);
+  pushNews(fresh);
+}
+const msgItem = m => ({ key: 'm' + m.id, label: txt(m.subject) || '(ohne Betreff)', sub: `${txt(m.fromName)} · ${String(m.timeSent || '').slice(0, 16)}` });
+const absItem = x => ({ key: `a${x.startDate || ''}|${x.endDate || ''}|${x.startTime || ''}`, label: 'Neue Absenz', sub: `${txt(x.startDate)} – ${txt(x.endDate)}${x.reason ? ' · ' + txt(x.reason) : ''}` });
+const gradeItem = (s, g) => ({ key: `g${s.id || txt(s.subject)}|${g.id || ''}|${g.date || ''}|${txt(g.grade)}|${txt(g.title)}`, label: `Neue Note: ${txt(g.grade)}`, sub: `${txt(s.subject)}${g.date ? ' · ' + String(g.date).slice(0, 10) : ''}${g.title ? ' · ' + txt(g.title) : ''}` });
+function ingestData(data) {
+  if (!data) return;
+  if (Array.isArray(data.m)) ingest('msg', data.m.map(msgItem), 'msg');
+  if (data.a) ingest('abs', [...(data.a.absences || []), ...(data.a.futureAbsences || [])].map(absItem), 'abs');
+  if (data.g) { const list = []; for (const s of data.g.subjects || []) for (const g of s.grades || []) list.push(gradeItem(s, g)); ingest('grade', list, 'grades'); }
+}
+async function checkNews() {
+  const [m, a, g] = await Promise.allSettled([api('messages'), api('absences'), api('grades')]);
+  ingestData({
+    m: m.status === 'fulfilled' ? m.value : null,
+    a: a.status === 'fulfilled' ? a.value : null,
+    g: g.status === 'fulfilled' ? g.value : null
+  });
+}
+function openBell() {
+  const items = news.slice().sort((x, y) => (y.at || 0) - (x.at || 0));
+  markNewsRead();
+  if (!items.length) return sheet(h('h2', {}, 'Benachrichtigungen'), h('p', { className: 'mut' }, 'Keine neuen Benachrichtigungen.'));
+  sheet(h('h2', {}, 'Benachrichtigungen'),
+    ...items.map(n => h('div', { className: 'item' },
+      h('div', {}, h('b', {}, `${kindIcon(n.kind)} ${n.label}`), h('div', { className: 'mut' }, n.sub)),
+      h('button', { className: 'btn tonal', onclick: () => { $('sheet').close(); go(n.view); } }, 'Öffnen'))));
+}
+
 function start() {
   $('login').hidden = true; $('shell').hidden = false;
   $('nav').replaceChildren(...NAV.map(([id, ic, l]) => h('button', { id: 'n-' + id, title: l, onclick: () => go(id) }, ic, h('span', { className: 'l' }, l))));
   go('home'); setupSync();
+  maybeChangelog(); checkNews().catch(() => { });
   if (!updChecked) { updChecked = true; setTimeout(() => checkUpdate(false), 3000); }
 }
 function setupSync() {
   clearInterval(syncT); clearInterval(refT);
-  if (S.sync) syncT = setInterval(async () => { try { const r = await api('unread'), n = Array.isArray(r) ? r.length : (r?.notifications?.length ?? 0); if (lastUnread !== null && n > lastUnread) toast(`${n - lastUnread} neue Benachrichtigung(en)`); lastUnread = n; } catch { } }, S.sync * 60000);
+  if (S.sync) syncT = setInterval(() => { checkNews().catch(() => { }); }, S.sync * 60000);
   if (+S.refresh) refT = setInterval(() => { if (!document.hidden && !$('sheet').open && view !== 'set' && !$('shell').hidden) go(view); }, S.refresh * 60000);
 }
 
@@ -84,6 +176,7 @@ async function go(v) {
     if (cached) return status('Offline – zeige Zwischenspeicher');
     paint([T(def.title), h('div', { className: 'card err' }, err, h('div', {}, h('button', { className: 'btn', style: 'margin-top:10px', onclick: () => go(v) }, 'Erneut versuchen')))]); return status('Fehler');
   }
+  ingestData(data);
   if (JSON.stringify(data) !== JSON.stringify(cached)) { save(key, data); paint(def.render(data)); }
   status('Fertig');
 }
@@ -292,6 +385,9 @@ async function wipeAll() {
   location.reload();
 }
 $('login').hidden = false;
+$('btn-bell').onclick = openBell;
+$('btn-changelog').onclick = showChangelog;
+bellRender();
 (async () => {
   try {
     if (await invoke('vault_available')) $('remwrap').hidden = false;
