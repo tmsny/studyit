@@ -192,6 +192,14 @@ fn wipe(app: tauri::AppHandle, s: State<'_, App>) -> Result<(), String> {
 pub fn run() {
     tauri::Builder::default()
         .manage(App { client: Mutex::new(new_client()), school: Mutex::new(String::new()), uid: Mutex::new(None), creds: Mutex::new(None), relogin: AsyncMutex::new(()) })
+        .setup(|app| {
+            #[cfg(desktop)]
+            {
+                app.handle().plugin(tauri_plugin_updater::Builder::new().build())?;
+                app.handle().plugin(tauri_plugin_process::init())?;
+            }
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![login, logout, whoami, vault_available, has_saved, auto_login, app_version, wipe, grades, download_attachment, dashboard, calendar, save_reminder, toggle_reminder,
             delete_reminder, messages, mark_message_read, reply_message, archive_message, absences, absence_future,
             remove_absence_future, absence_reason, unread])

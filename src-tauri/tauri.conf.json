@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "StudyIt",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "identifier": "com.tmsny.studyit",
   "build": { "frontendDist": "../src" },
   "app": {
@@ -12,6 +12,7 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "createUpdaterArtifacts": true,
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -19,5 +20,12 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEM2ODBGMEQ2MzUzRjU1MUEKUldRYVZUODExdkNBeHQ5MmxQSFZGblc4Y3FpUUdBQUlRL2pRa1RrUHRWcWQ0Qy95ejRPS3RzTDYK",
+      "endpoints": ["https://github.com/tmsny/studyit/releases/latest/download/latest.json"],
+      "windows": { "installMode": "passive" }
+    }
   }
 }

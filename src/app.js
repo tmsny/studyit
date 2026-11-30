@@ -30,10 +30,34 @@ $('login').onsubmit = async e => {
 const NAV = [['home', '⌂', 'Start'], ['grades', '★', 'Noten'], ['cal', '▦', 'Kalender'], ['hw', '✓', 'Aufgaben'], ['msg', '✉', 'Post'], ['abs', '⚑', 'Absenzen'], ['set', '⚙', 'Optionen']];
 let view = 'home', week = monday(new Date()), calMode = innerWidth < 700 ? 'day' : 'week', calDay = iso(new Date()), calFilter = 'all', hwFuture = true, syncT, refT, lastUnread = null, selMsg = null, seq = 0;
 let gSort = 'avg', semester = null, msgQ = '', msgF = 'all';
+let updChecked = false;
+async function checkUpdate(manual) {
+  try {
+    const upd = window.__TAURI__.updater;
+    if (!upd) { if (manual) toast('Updater nicht verfügbar'); return; }
+    const u = await upd.check();
+    if (!u) { if (manual) toast('Du hast die neueste Version'); return; }
+    sheet(
+      h('h2', {}, `Update ${u.version} verfügbar`),
+      h('p', { className: 'mut' }, u.body || 'Neue Version bereit.'),
+      h('button', { className: 'btn', style: 'width:100%', onclick: safe(async () => {
+        let total = 0, got = 0;
+        await u.downloadAndInstall(ev => {
+          if (ev.event === 'Started') total = ev.data.contentLength || 0;
+          if (ev.event === 'Progress') { got += ev.data.chunkLength || 0; status(`Lade Update … ${total ? Math.round(got / total * 100) + ' %' : ''}`, true); }
+          if (ev.event === 'Finished') status('Installiere …', true);
+        });
+        const relaunch = window.__TAURI__.process?.relaunch;
+        if (relaunch) await relaunch();
+      }) }, 'Jetzt installieren')
+    );
+  } catch (e) { if (manual) toast(txt(e)); }
+}
 function start() {
   $('login').hidden = true; $('shell').hidden = false;
   $('nav').replaceChildren(...NAV.map(([id, ic, l]) => h('button', { id: 'n-' + id, title: l, onclick: () => go(id) }, ic, h('span', { className: 'l' }, l))));
   go('home'); setupSync();
+  if (!updChecked) { updChecked = true; setTimeout(() => checkUpdate(false), 3000); }
 }
 function setupSync() {
   clearInterval(syncT); clearInterval(refT);
@@ -257,7 +281,7 @@ V.set = {
         h('p', { className: 'mut' }, 'Gespeicherte Logindaten liegen verschlüsselt im Windows-Tresor; das Passwort sieht nur das Rust-Backend.'),
         h('button', { className: 'btn ghost', style: 'margin-top:8px;width:100%', onclick: () => { Object.keys(localStorage).filter(k => k.startsWith('si.c.')).forEach(k => localStorage.removeItem(k)); toast('Zwischenspeicher geleert'); } }, 'Zwischenspeicher leeren')),
       h('div', { className: 'card' }, h('h2', {}, 'Gefahrenzone'), h('button', { className: 'btn danger', style: 'width:100%', onclick: () => sheet(h('h2', {}, 'Alles löschen?'), h('p', {}, 'Löscht Login, Zwischenspeicher, Einstellungen und alle lokalen App-Daten unwiderruflich.'), h('button', { className: 'btn danger', style: 'width:100%', onclick: wipeAll }, 'Ja, alles löschen')) }, 'Alles von der App löschen')),
-      h('div', { className: 'card' }, h('h2', {}, 'Über'), h('div', { className: 'item' }, h('span', {}, 'StudyIt'), verEl))];
+      h('div', { className: 'card' }, h('h2', {}, 'Über'), h('div', { className: 'item' }, h('span', {}, 'StudyIt'), verEl), h('button', { className: 'btn tonal', style: 'margin-top:8px;width:100%', onclick: () => checkUpdate(true) }, 'Nach Updates suchen'))];
   }
 };
 async function wipeAll() {
