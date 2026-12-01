@@ -3,9 +3,11 @@
 (() => {
   const KEY = 'si.lp', PKEY = 'si.lp.plan';                  // nicht 'si.c.*' -> "Zwischenspeicher leeren" löscht den Lernplan nicht
   const PRIO = ['Niedrig', 'Normal', 'Hoch', 'Kritisch'], PW = [0.5, 1, 2, 3.5], DOW = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const LP = Object.assign({ days: [], from: '16:00', to: '17:30', unit: 45, manual: [], cfg: {}, log: [], showInCal: false }, ls(KEY, {}));
+  const LP = Object.assign({ days: [], from: '16:00', to: '17:30', unit: 45, manual: [], cfg: {}, log: [], showInCal: false, hidden: [], hideInfo: {} }, ls(KEY, {}));
   if (LP.slots?.length && !LP.days.length) { LP.days = [...new Set(LP.slots.map(s => s.dow))]; LP.from = LP.slots[0].from; LP.to = LP.slots[0].to; }
   delete LP.slots; delete LP.once; delete LP.blocked;
+  LP.hidden = Array.isArray(LP.hidden) ? LP.hidden : [];
+  LP.hideInfo = LP.hideInfo && typeof LP.hideInfo === 'object' ? LP.hideInfo : {};
   const cutoff = iso(new Date(Date.now() - 90 * 864e5)); LP.log = LP.log.filter(l => l.date >= cutoff);
   const persist = () => save(KEY, LP);
 
@@ -30,7 +32,7 @@
   // ---------- Prüfungen: Dashboard + Kalender + eigene Ziele (nur ab morgen) ----------
   function collectExams(D) {
     const todayS = iso(new Date()), map = new Map();
-    const add = e => { if (e.date <= todayS) return; const o = map.get(e.key); if (!o || (e.desc || '').length > (o.desc || '').length) map.set(e.key, { ...o, ...e }); };
+    const add = e => { if (e.date <= todayS) return; if (LP.hidden.includes(e.key)) return; const o = map.get(e.key); if (!o || (e.desc || '').length > (o.desc || '').length) map.set(e.key, { ...o, ...e }); };
     for (const i of flat(D.d).filter(isExam)) {
       const t = dt(i.deadline || i.date); if (isNaN(t)) continue;
       const date = iso(t), code = abbr(i.label || i.title);
@@ -79,6 +81,42 @@
     LP.log.push({ ex: it.key, date: it.date, time: it.start, min: it.min }); persist();
     const p = ls(PKEY, { items: [], codes: {} }); p.items = p.items.filter(x => !(x.key === it.key && x.date === it.date && x.start === it.start)); save(PKEY, p);
     if (view === 'plan') refresh();
+    else if (view === 'home') go('home');
+  }
+
+  function removeUnit(it) {                                  // Einheit löschen -> gewünschte Einheitenzahl um 1 reduzieren
+    const done = doneOf(it.key), cur = cfgOf(it.key).units, next = Math.max(done, cur - 1);
+    if (next === cur) { toast('Keine offene Einheit zum Entfernen'); return; }
+    LP.cfg[it.key] = { ...cfgOf(it.key), units: next };
+    persist();
+    if (view === 'plan') refresh();
+    else if (view === 'home') go('home');
+    toast('Einheit entfernt');
+  }
+
+  function removeExam(e) {                                   // Prüfung aus dem Lernplan entfernen (eigene Ziele löschen, Register-Prüfungen ausblenden)
+    if (e.manual) LP.manual = LP.manual.filter(m => 'm' + m.id !== e.key);
+    else {
+      if (!LP.hidden.includes(e.key)) LP.hidden.push(e.key);
+      LP.hideInfo[e.key] = { code: e.code, title: e.title, date: e.date };
+    }
+    persist(); refresh();
+    toast(e.manual ? 'Ziel gelöscht' : 'Prüfung aus Lernplan entfernt');
+  }
+  function restoreExam(k) {
+    LP.hidden = LP.hidden.filter(x => x !== k);
+    delete LP.hideInfo[k];
+    persist(); refresh();
+  }
+  function hiddenSection() {
+    if (!LP.hidden.length) return [];
+    return [h('details', { className: 'card lp-hidden' },
+      h('summary', {}, `Entfernte Prüfungen (${LP.hidden.length})`),
+      h('div', { className: 'wrap', style: 'margin-top:8px' }, LP.hidden.map(k => {
+        const info = LP.hideInfo[k] || {};
+        return h('button', { className: 'pill', style: 'border:0;cursor:pointer', title: 'Wiederherstellen', onclick: () => restoreExam(k) },
+          `${info.code || k}${info.title ? ' · ' + info.title : ''} ↩`);
+      })))];
   }
 
   // ---------- Tab ----------
@@ -96,15 +134,16 @@
   }
   function examCard(e, missing) {
     const c = cfgOf(e.key), done = doneOf(e.key), upd = patch => { LP.cfg[e.key] = { ...cfgOf(e.key), ...patch }; persist(); refresh(); };
+    const pct = c.units ? Math.min(100, done / c.units * 100) : 0;
     return h('div', { className: 'card' },
       h('div', { className: 'row' }, h('div', {}, h('b', {}, e.code + ' · ' + e.title), h('div', { className: 'mut' }, fmtDay(new Date(e.date + 'T12:00')) + (e.desc ? ' · ' + e.desc : ''))), h('span', { className: 'pill tc' }, inDays(dayDiff(e.date)))),
       h('div', { className: 'row', style: 'margin-top:10px;flex-wrap:wrap' },
         h('div', { className: 'seg' }, h('button', { onclick: () => upd({ prio: Math.max(0, c.prio - 1) }) }, '▼'), h('button', { className: 'on' }, PRIO[c.prio]), h('button', { onclick: () => upd({ prio: Math.min(3, c.prio + 1) }) }, '▲')),
-        h('div', { className: 'seg' }, h('button', { onclick: () => upd({ units: Math.max(1, c.units - 1) }) }, '−'), h('button', { className: 'on' }, c.units + ' Einh.'), h('button', { onclick: () => upd({ units: Math.min(30, c.units + 1) }) }, '+'))),
-      h('div', { className: 'lp-bar' }, h('div', { style: `width:${Math.min(100, done / c.units * 100)}%` })),
+        h('div', { className: 'seg' }, h('button', { onclick: () => upd({ units: Math.max(0, c.units - 1) }) }, '−'), h('button', { className: 'on' }, c.units + ' Einh.'), h('button', { onclick: () => upd({ units: Math.min(30, c.units + 1) }) }, '+'))),
+      h('div', { className: 'lp-bar' }, h('div', { style: `width:${pct}%` })),
       h('div', { className: 'row', style: 'margin-top:6px' }, h('span', { className: 'mut' }, `${Math.min(done, c.units)} / ${c.units} erledigt`),
         missing > 0 && h('span', { className: 'pill tc' }, `⚠ ${missing} ohne Lernzeit`),
-        e.manual && h('button', { className: 'btn ghost', onclick: () => { LP.manual = LP.manual.filter(m => 'm' + m.id !== e.key); persist(); refresh(); } }, 'Löschen')));
+        h('button', { className: 'btn ghost', title: 'Aus Lernplan entfernen', onclick: () => removeExam(e) }, 'Entfernen')));
   }
   function addGoal() {
     const f = h('form', {}, h('h2', {}, 'Eigenes Ziel'), h('input', { name: 'subject', placeholder: 'Fach (z. B. Mathematik)', required: true }), h('input', { name: 'title', placeholder: 'Titel (z. B. Referat)', required: true }),
@@ -129,6 +168,7 @@
       const out = [T('Lernplan'), timesCard(),
         h('div', { className: 'lp-sec' }, h('h2', {}, 'Prüfungen'), h('button', { className: 'btn tonal', onclick: addGoal }, '+ Ziel')),
         ...(exams.length ? exams.map(e => examCard(e, LP.days.length ? plan.missing[e.key] : 0)) : [h('p', { className: 'mut card' }, 'Keine anstehenden Prüfungen.')]),
+        ...hiddenSection(),
         h('div', { className: 'lp-sec' }, h('h2', {}, 'Dein Plan'))];
       const days = Object.keys(byDay).sort();
       if (!days.length) out.push(h('p', { className: 'mut card' }, LP.days.length ? 'Keine Lerneinheiten mehr offen.' : 'Wähle oben deine Lerntage.'));
@@ -137,7 +177,11 @@
     }
   };
   function unitRow(it) {
-    const cb = h('input', { type: 'checkbox' }), row = h('div', { className: 'item' }, h('div', {}, h('b', {}, `${hm(it.start)} · ${it.code}`), h('div', { className: 'mut' }, `Einheit ${it.no}/${it.total} · Test ${inDays(dayDiff(it.examDate))}`)), cb);
+    const cb = h('input', { type: 'checkbox' });
+    const del = h('button', { className: 'lp-unit-del', title: 'Einheit entfernen', onclick: ev => { ev.preventDefault(); ev.stopPropagation(); removeUnit(it); } }, '✕');
+    const row = h('div', { className: 'item' },
+      h('div', {}, h('b', {}, `${hm(it.start)} · ${it.code}`), h('div', { className: 'mut' }, `Einheit ${it.no}/${it.total} · Test ${inDays(dayDiff(it.examDate))}`)),
+      h('div', { className: 'wrap', style: 'align-items:center' }, del, cb));
     cb.onchange = () => { row.classList.add('done'); setTimeout(() => markDone(it), 350); };
     return row;
   }
@@ -148,7 +192,8 @@
     if (!LP.showInCal) return _rc(o);
     const dates = o.mode === 'day' ? [o.day] : Array.from({ length: 7 }, (_, i) => { const d = new Date(o.week); d.setDate(d.getDate() + i); return iso(d); });
     const extra = upcoming(ls(PKEY, { items: [] }).items).filter(i => dates.includes(i.date)).map(it => ({ type: 'study', date: it.date, start: it.start, end: it.end, period: '', title: `${it.code} · Einheit ${it.no}/${it.total}`, code: `${it.code} ${it.no}/${it.total}`, room: '', teacher: '', hw: [], exams: [], contents: [], note: '', kind: '', sub: false, lp: it }));
-    const node = _rc({ ...o, events: [...o.events, ...extra], onPick: e => e.type === 'study' ? sheet(h('h2', {}, e.title), h('p', { className: 'mut' }, `${e.date} · ${hm(e.start)}–${hm(e.end)}`), h('button', { className: 'btn', style: 'width:100%', onclick: () => { markDone(e.lp); $('sheet').close(); go('cal'); } }, 'Erledigt')) : o.onPick(e) });
+    const node = _rc({ ...o, events: [...o.events, ...extra], onPick: e => e.type === 'study' ? sheet(h('h2', {}, e.title), h('p', { className: 'mut' }, `${e.date} · ${hm(e.start)}–${hm(e.end)}`), h('button', { className: 'btn', style: 'width:100%', onclick: () => { markDone(e.lp); $('sheet').close(); go('cal'); } }, 'Erledigt'),
+      h('button', { className: 'btn ghost', style: 'width:100%;margin-top:8px', onclick: () => { removeUnit(e.lp); $('sheet').close(); go('cal'); } }, 'Einheit entfernen')) : o.onPick(e) });
     node.querySelectorAll('.ev.study').forEach(b => b.childNodes.forEach(n => { if (n.nodeType === 3 && n.textContent === '.') n.textContent = ''; }));
     return node;
   };
@@ -170,6 +215,6 @@
   // ---------- Navigation & Changelog ----------
   if (!NAV.some(n => n[0] === 'plan')) NAV.splice(4, 0, ['plan', '◔', 'Lernplan']);
   if (!$('shell').hidden) { $('nav').replaceChildren(...NAV.map(([id, ic, l]) => h('button', { id: 'n-' + id, title: l, onclick: () => go(id) }, ic, h('span', { className: 'l' }, l)))); [...$('nav').children].forEach(b => b.classList.toggle('on', b.id === 'n-' + view)); }
-  if (CHANGELOG[0]?.v !== '0.8.3') CHANGELOG.unshift({ v: '0.8.3', items: ['Kalender neu gestaltet: ruhiger, mit Akzentbalken und hervorgehobenem heutigem Tag.', 'Lernplan aufgeräumt: einheitliche Abschnitte und Tag-Auswahl.'] }, { v: '0.8.2', items: ['Lernplan stark vereinfacht: Lerntage antippen, eine Uhrzeit, fertig.', 'Erledigtes und Vergangenes von heute wird ausgeblendet.', 'Neuer Tab „Lernplan“ mit automatischer Verteilung der Lerneinheiten auf deine Prüfungen.'] });
+  if (CHANGELOG[0]?.v !== '0.8.4') CHANGELOG.unshift({ v: '0.8.4', items: ['Prüfungen und einzelne Lerneinheiten lassen sich jetzt aus dem Lernplan entfernen.', 'Entfernte Register-Prüfungen können im Lernplan wiederhergestellt werden.'] }, { v: '0.8.3', items: ['Kalender neu gestaltet: ruhiger, mit Akzentbalken und hervorgehobenem heutigem Tag.', 'Lernplan aufgeräumt: einheitliche Abschnitte und Tag-Auswahl.'] }, { v: '0.8.2', items: ['Lernplan stark vereinfacht: Lerntage antippen, eine Uhrzeit, fertig.', 'Erledigtes und Vergangenes von heute wird ausgeblendet.', 'Neuer Tab „Lernplan“ mit automatischer Verteilung der Lerneinheiten auf deine Prüfungen.'] });
   window.studyitPlan = { computePlan, collectExams, windowFor, LP };
 })();

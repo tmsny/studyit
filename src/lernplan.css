@@ -4,3 +4,7 @@
 .lp-bar{height:10px;border-radius:9999px;background:var(--s2);overflow:hidden;margin-top:12px}
 .lp-bar>div{height:100%;border-radius:9999px;background:var(--p);transition:width .4s var(--ease)}
 .lp-toggle{display:flex;gap:10px;align-items:center;margin-bottom:12px;font-weight:600;cursor:pointer}
+.lp-unit-del{border:0;background:none;color:var(--mut);cursor:pointer;font-size:.95rem;padding:4px 8px;border-radius:9999px;line-height:1}
+.lp-unit-del:active{background:var(--s2)}
+.lp-hidden{margin-top:10px}
+.lp-hidden summary{cursor:pointer;font-weight:600;color:var(--mut)}
