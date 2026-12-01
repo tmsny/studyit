@@ -1,20 +1,5 @@
-/* v0.8.0 Lernplan */
-
+/* v0.8.2 Lernplan – nutzt die vorhandenen Karten, Pills und Segmente */
 .lp-bar{height:10px;border-radius:9999px;background:var(--s2);overflow:hidden;margin-top:12px}
 .lp-bar>div{height:100%;border-radius:9999px;background:var(--p);transition:width .4s var(--ease)}
-.lp-warn{display:flex;gap:10px;align-items:flex-start;background:var(--tc);color:var(--ot);border-radius:24px 24px 24px 8px;padding:14px 16px;margin-bottom:12px;font-weight:600}
 .lp-toggle{display:flex;gap:10px;align-items:center;margin-bottom:12px;font-weight:600;cursor:pointer}
 .cal .ev.study{background:var(--p);color:var(--onp);z-index:3;left:8px}
-.cal .ev.study.done{opacity:.45;text-decoration:line-through}
-.cal .ev.slot{background:transparent;outline:2px dashed var(--ln);outline-offset:-2px;color:var(--mut);pointer-events:none;z-index:0}
-dialog h3{margin:14px 0 6px;font-size:.95rem;color:var(--mut)}
-.lp-ctl{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
-.lp-top{display:flex;gap:8px;margin-bottom:6px}
-.lp-h{margin:20px 0 8px}.lp-h h2{margin:0}
-.lp-empty{text-align:center}.lp-empty .btn{margin-top:6px}
-.lp-det{margin-top:8px}.lp-det summary{cursor:pointer;font-weight:600}
-.lp-day{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 4px;border-bottom:1px solid var(--ln);min-height:56px}
-.lp-dayname{display:flex;align-items:center;gap:12px;font-weight:700;cursor:pointer;min-width:130px}
-.lp-times{display:flex;align-items:center;gap:6px}.lp-times input{width:auto;margin:0;padding:8px 12px}
-.lp-ex{margin-top:14px;background:var(--s2);border-radius:20px;padding:12px 14px}.lp-ex summary{cursor:pointer;font-weight:700}
-.lp-ex input{background:var(--s1)}.lp-ex-row{display:grid;gap:6px;margin-top:12px}
