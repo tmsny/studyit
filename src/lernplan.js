@@ -215,6 +215,11 @@
   // ---------- Navigation & Changelog ----------
   if (!NAV.some(n => n[0] === 'plan')) NAV.splice(4, 0, ['plan', '◔', 'Lernplan']);
   if (!$('shell').hidden) { $('nav').replaceChildren(...NAV.map(([id, ic, l]) => h('button', { id: 'n-' + id, title: l, onclick: () => go(id) }, ic, h('span', { className: 'l' }, l)))); [...$('nav').children].forEach(b => b.classList.toggle('on', b.id === 'n-' + view)); }
-  if (CHANGELOG[0]?.v !== '0.8.4') CHANGELOG.unshift({ v: '0.8.4', items: ['Prüfungen und einzelne Lerneinheiten lassen sich jetzt aus dem Lernplan entfernen.', 'Entfernte Register-Prüfungen können im Lernplan wiederhergestellt werden.'] }, { v: '0.8.3', items: ['Kalender neu gestaltet: ruhiger, mit Akzentbalken und hervorgehobenem heutigem Tag.', 'Lernplan aufgeräumt: einheitliche Abschnitte und Tag-Auswahl.'] }, { v: '0.8.2', items: ['Lernplan stark vereinfacht: Lerntage antippen, eine Uhrzeit, fertig.', 'Erledigtes und Vergangenes von heute wird ausgeblendet.', 'Neuer Tab „Lernplan“ mit automatischer Verteilung der Lerneinheiten auf deine Prüfungen.'] });
+  if (CHANGELOG[0]?.v !== '0.8.0') CHANGELOG.unshift({ v: '0.8.0', items: [
+    'Neuer Lernplan-Tab: Lerntage und Uhrzeit festlegen, Prüfungen aus dem Register übernehmen.',
+    'Automatische Verteilung der Lerneinheiten nach Priorität und Dringlichkeit, mit Fortschritt und Warnung bei zu wenig Lernzeit.',
+    'Lernplan optional im Kalender und als Karte im Dashboard; Prüfungen und einzelne Einheiten lassen sich entfernen und wiederherstellen.',
+    'Neuer Kalender-Look mit Akzentbalken und hervorgehobenem heutigen Tag.'
+  ] });
   window.studyitPlan = { computePlan, collectExams, windowFor, LP };
 })();
