@@ -1,0 +1,11 @@
+/* v0.8.3 Kalender-Look: ruhige Fläche, Akzentbalken, Pill für heute */
+.cal{background:var(--s1);border-radius:28px;padding:10px 8px 14px;column-gap:4px;grid-template-columns:38px repeat(var(--n),minmax(66px,1fr))}
+.cal .head{background:var(--s1);color:var(--mut);font-size:.78rem;font-weight:700;padding:5px 0 8px}
+.cal .head.today{background:var(--p);color:var(--onp);border-radius:9999px;margin-bottom:4px}
+.cal .col{border-left:0;min-width:66px}
+.cal .hr{border-top:1px solid var(--ln);opacity:.45}
+.cal .t{font-size:.65rem}
+.cal .ev{left:1px;right:1px;padding:4px 7px;border-radius:14px;background:var(--s2);border-left:4px solid var(--pc);font-size:.72rem;box-shadow:none}
+.cal .ev b{font-size:.8rem;letter-spacing:.02em}
+.cal .ev.exam{background:var(--tc);color:var(--ot);border-left-color:var(--ot)}
+.cal .ev.study{background:var(--p);color:var(--onp);border-left-color:var(--onp);z-index:3;left:8px}

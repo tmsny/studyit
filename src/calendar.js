@@ -34,7 +34,7 @@ function renderCalendar({ week, events, mode, day, filter, onPick }) {
   let days = [0, 1, 2, 3, 4].map(i => { const d = new Date(week); d.setDate(d.getDate() + i); return iso(d); });
   if (events.some(e => e.date === iso(sat))) days.push(iso(sat));
   if (mode === 'day') days = [day];
-  const keep = e => filter === 'tests' ? e.exams.length : filter === 'hw' ? e.hw.length : true;
+  const keep = e => e.type === 'study' ? true : filter === 'tests' ? e.exams.length : filter === 'hw' ? e.hw.length : true;
   const shown = events.filter(e => days.includes(e.date) && keep(e));
   const lo = shown.length ? Math.floor(Math.min(...shown.map(e => e.start)) / 30) * 30 : CAL.start, hi = shown.length ? Math.ceil(Math.max(...shown.map(e => e.end)) / 30) * 30 : 13 * 60;
   const H = (hi - lo) * CAL.ppm, today = iso(new Date());

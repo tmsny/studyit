@@ -89,7 +89,7 @@
   function timesCard() {
     const days = DOW.map((n, i) => h('button', { className: 'pill' + (LP.days.includes(i) ? ' p' : ''), style: 'border:0;cursor:pointer', onclick: () => { LP.days = LP.days.includes(i) ? LP.days.filter(x => x !== i) : [...LP.days, i]; persist(); refresh(); } }, n));
     const t = (key, label) => h('label', { className: 'mut' }, label, h('input', { type: 'time', value: LP[key], onchange: e => { if (e.target.value) { LP[key] = e.target.value; persist(); refresh(); } } }));
-    return h('div', { className: 'card' }, h('h2', {}, 'Lernzeiten'), h('div', { className: 'wrap' }, days),
+    return h('div', { className: 'card' }, h('h2', {}, 'Lernzeiten'), h('div', { className: 'lp-days' }, days),
       h('div', { className: 'two', style: 'margin-top:10px' }, t('from', 'Von'), t('to', 'Bis')),
       h('div', { className: 'row', style: 'margin-top:10px' }, h('span', { className: 'mut' }, 'Länge einer Einheit'),
         h('div', { className: 'seg' }, [30, 45, 60].map(m => h('button', { className: LP.unit === m ? 'on' : '', onclick: () => { LP.unit = m; persist(); refresh(); } }, m + ' min')))));
@@ -127,9 +127,9 @@
       save(PKEY, { items: plan.items, codes: Object.fromEntries(exams.map(e => [e.key, e.code])) });
       const byDay = {}; for (const it of upcoming(plan.items)) if (dayDiff(it.date) < 14) (byDay[it.date] ||= []).push(it);
       const out = [T('Lernplan'), timesCard(),
-        h('div', { className: 'row', style: 'margin:6px 12px 8px 0' }, h('h2', { style: 'margin:0' }, 'Prüfungen'), h('button', { className: 'btn tonal', onclick: addGoal }, '+ Ziel')),
+        h('div', { className: 'lp-sec' }, h('h2', {}, 'Prüfungen'), h('button', { className: 'btn tonal', onclick: addGoal }, '+ Ziel')),
         ...(exams.length ? exams.map(e => examCard(e, LP.days.length ? plan.missing[e.key] : 0)) : [h('p', { className: 'mut card' }, 'Keine anstehenden Prüfungen.')]),
-        h('h2', { style: 'margin-top:14px' }, 'Dein Plan')];
+        h('div', { className: 'lp-sec' }, h('h2', {}, 'Dein Plan'))];
       const days = Object.keys(byDay).sort();
       if (!days.length) out.push(h('p', { className: 'mut card' }, LP.days.length ? 'Keine Lerneinheiten mehr offen.' : 'Wähle oben deine Lerntage.'));
       for (const ds of days) out.push(h('div', { className: 'card' }, h('h2', {}, dayLabel(ds)), byDay[ds].map(unitRow)));
@@ -170,6 +170,6 @@
   // ---------- Navigation & Changelog ----------
   if (!NAV.some(n => n[0] === 'plan')) NAV.splice(4, 0, ['plan', '◔', 'Lernplan']);
   if (!$('shell').hidden) { $('nav').replaceChildren(...NAV.map(([id, ic, l]) => h('button', { id: 'n-' + id, title: l, onclick: () => go(id) }, ic, h('span', { className: 'l' }, l)))); [...$('nav').children].forEach(b => b.classList.toggle('on', b.id === 'n-' + view)); }
-  if (CHANGELOG[0]?.v !== '0.8.2') CHANGELOG.unshift({ v: '0.8.2', items: ['Lernplan stark vereinfacht: Lerntage antippen, eine Uhrzeit, fertig.', 'Erledigtes und Vergangenes von heute wird ausgeblendet.', 'Neuer Tab „Lernplan“ mit automatischer Verteilung der Lerneinheiten auf deine Prüfungen.'] });
+  if (CHANGELOG[0]?.v !== '0.8.3') CHANGELOG.unshift({ v: '0.8.3', items: ['Kalender neu gestaltet: ruhiger, mit Akzentbalken und hervorgehobenem heutigem Tag.', 'Lernplan aufgeräumt: einheitliche Abschnitte und Tag-Auswahl.'] }, { v: '0.8.2', items: ['Lernplan stark vereinfacht: Lerntage antippen, eine Uhrzeit, fertig.', 'Erledigtes und Vergangenes von heute wird ausgeblendet.', 'Neuer Tab „Lernplan“ mit automatischer Verteilung der Lerneinheiten auf deine Prüfungen.'] });
   window.studyitPlan = { computePlan, collectExams, windowFor, LP };
 })();

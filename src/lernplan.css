@@ -1,5 +1,6 @@
-/* v0.8.2 Lernplan – nutzt die vorhandenen Karten, Pills und Segmente */
+/* v0.8.3 Lernplan – nutzt die vorhandenen Karten, Pills und Segmente */
+.lp-sec{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:22px 2px 10px}.lp-sec h2{margin:0;font-size:1.15rem}
+.lp-days{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}.lp-days .pill{justify-content:center;padding:9px 0;font-size:.85rem}
 .lp-bar{height:10px;border-radius:9999px;background:var(--s2);overflow:hidden;margin-top:12px}
 .lp-bar>div{height:100%;border-radius:9999px;background:var(--p);transition:width .4s var(--ease)}
 .lp-toggle{display:flex;gap:10px;align-items:center;margin-bottom:12px;font-weight:600;cursor:pointer}
-.cal .ev.study{background:var(--p);color:var(--onp);z-index:3;left:8px}
