@@ -1,0 +1,67 @@
+name: nightly
+on:
+  schedule:
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      npm_config_cache: ${{ github.workspace }}/.npm-cache
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Cache Tauri CLI (npm)
+        uses: actions/cache@v4
+        with:
+          path: .npm-cache
+          key: tauri-cli-npm-${{ runner.os }}-2
+
+      - name: Delete previous nightly release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete nightly --yes --cleanup-tag
+          Write-Host 'Nightly-Release bereinigt (falls vorhanden).'
+          exit 0
+
+      - name: Set nightly version
+        shell: pwsh
+        run: |
+          $conf = 'src-tauri/tauri.conf.json'
+          $cargo = 'src-tauri/Cargo.toml'
+          $current = (Get-Content $conf -Raw | ConvertFrom-Json).version
+          $base = ($current -split '-')[0]
+          $p = $base.Split('.')
+          $next = "$($p[0]).$($p[1]).$([int]$p[2] + 1)-${{ github.run_number }}"
+          (Get-Content $conf -Raw) -replace '"version":\s*"[^"]+"', "`"version`": `"$next`"" | Set-Content $conf -Encoding utf8
+          (Get-Content $cargo -Raw) -replace '(?m)^version = "[^"]+"', "version = `"$next`"" | Set-Content $cargo -Encoding utf8
+          Write-Host "Nightly-Version: $next"
+
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tauriScript: npx --yes @tauri-apps/cli@2
+          tagName: nightly
+          releaseName: 'StudyIt Nightly'
+          releaseDraft: false
+          prerelease: true
+          includeUpdaterJson: true

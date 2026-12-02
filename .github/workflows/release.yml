@@ -42,4 +42,5 @@ jobs:
           tagName: ${{ github.ref_name }}
           releaseName: 'StudyIt ${{ github.ref_name }}'
           releaseDraft: false
+          prerelease: false
           includeUpdaterJson: true

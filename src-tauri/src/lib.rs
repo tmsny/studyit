@@ -7,6 +7,64 @@ use tauri::{Manager, State};
 
 const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36 StudyIt";
 
+// Update-Kanäle: stable = letztes reguläres Release, nightly = fester "nightly"-Tag.
+#[cfg(desktop)]
+mod updates {
+    use serde::Serialize;
+    use std::sync::Mutex;
+    use tauri::{ipc::Channel, AppHandle, State};
+    use tauri_plugin_updater::{Update, UpdaterExt};
+
+    pub struct Pending(pub Mutex<Option<Update>>);
+
+    #[derive(Serialize)]
+    #[serde(rename_all = "camelCase")]
+    pub struct UpdateInfo { pub version: String, pub current_version: String }
+
+    #[derive(Clone, Serialize)]
+    #[serde(tag = "event", content = "data")]
+    pub enum DownloadEvent {
+        #[serde(rename_all = "camelCase")]
+        Started { content_length: Option<u64> },
+        #[serde(rename_all = "camelCase")]
+        Progress { chunk_length: usize },
+        Finished,
+    }
+
+    fn endpoint(channel: &str) -> &'static str {
+        if channel == "nightly" {
+            "https://github.com/tmsny/studyit/releases/download/nightly/latest.json"
+        } else {
+            "https://github.com/tmsny/studyit/releases/latest/download/latest.json"
+        }
+    }
+
+    #[tauri::command]
+    pub async fn check_update(app: AppHandle, pending: State<'_, Pending>, channel: String) -> Result<Option<UpdateInfo>, String> {
+        let url = endpoint(&channel).parse::<url::Url>().map_err(|e| e.to_string())?;
+        let update = app.updater_builder().endpoints(vec![url]).map_err(|e| e.to_string())?
+            .build().map_err(|e| e.to_string())?
+            .check().await.map_err(|e| e.to_string())?;
+        let info = update.as_ref().map(|u| UpdateInfo { version: u.version.clone(), current_version: u.current_version.clone() });
+        *pending.0.lock().map_err(|_| "Interner Fehler".to_string())? = update;
+        Ok(info)
+    }
+
+    #[tauri::command]
+    pub async fn install_update(pending: State<'_, Pending>, on_event: Channel<DownloadEvent>) -> Result<(), String> {
+        let update = pending.0.lock().map_err(|_| "Interner Fehler".to_string())?.take().ok_or("Kein Update geladen")?;
+        let mut started = false;
+        update.download_and_install(
+            |chunk_length, content_length| {
+                if !started { let _ = on_event.send(DownloadEvent::Started { content_length }); started = true; }
+                let _ = on_event.send(DownloadEvent::Progress { chunk_length });
+            },
+            || { let _ = on_event.send(DownloadEvent::Finished); },
+        ).await.map_err(|e| e.to_string())?;
+        Ok(())
+    }
+}
+
 
 // Sicherer Speicher für Logindaten: Windows-Anmeldeinformationsverwaltung (Credential Manager).
 // Das Passwort verlässt Rust nie – das Frontend sieht es nicht.
@@ -198,12 +256,15 @@ pub fn run() {
                 app.handle().plugin(tauri_plugin_updater::Builder::new().build())?;
                 app.handle().plugin(tauri_plugin_process::init())?;
                 app.handle().plugin(tauri_plugin_notification::init())?;
+                app.manage(updates::Pending(Mutex::new(None)));
             }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![login, logout, whoami, vault_available, has_saved, auto_login, app_version, wipe, grades, download_attachment, dashboard, calendar, save_reminder, toggle_reminder,
             delete_reminder, messages, mark_message_read, reply_message, archive_message, absences, absence_future,
-            remove_absence_future, absence_reason, unread])
+            remove_absence_future, absence_reason, unread,
+            #[cfg(desktop)] updates::check_update,
+            #[cfg(desktop)] updates::install_update])
         .run(tauri::generate_context!())
         .expect("Fehler beim Start");
 }

@@ -33,25 +33,32 @@ let gSort = 'avg', semester = null, msgQ = '', msgF = 'all';
 let updChecked = false;
 async function checkUpdate(manual) {
   try {
-    const upd = window.__TAURI__.updater;
-    if (!upd) { if (manual) toast('Updater nicht verfügbar'); return; }
-    const u = await upd.check();
-    if (!u) { if (manual) toast('Du hast die neueste Version'); return; }
+    const channel = S.channel === 'nightly' ? 'nightly' : 'stable';
+    const info = await invoke('check_update', { channel });
+    if (!info) { if (manual) toast('Du hast die neueste Version'); return; }
     sheet(
-      h('h2', {}, `Update ${u.version} verfügbar`),
-      h('p', { className: 'mut' }, u.body || 'Neue Version bereit.'),
+      h('h2', {}, `Update ${info.version} verfügbar`),
+      h('p', { className: 'mut' }, channel === 'nightly' ? 'Nightly-Kanal · neueste Builds, können instabil sein.' : 'Stable-Kanal · getestete Version, empfohlen.'),
       h('button', { className: 'btn', style: 'width:100%', onclick: safe(async () => {
+        const ch = new window.__TAURI__.core.Channel();
         let total = 0, got = 0;
-        await u.downloadAndInstall(ev => {
+        ch.onmessage = ev => {
           if (ev.event === 'Started') total = ev.data.contentLength || 0;
           if (ev.event === 'Progress') { got += ev.data.chunkLength || 0; status(`Lade Update … ${total ? Math.round(got / total * 100) + ' %' : ''}`, true); }
           if (ev.event === 'Finished') status('Installiere …', true);
-        });
+        };
+        await invoke('install_update', { onEvent: ch });
         const relaunch = window.__TAURI__.process?.relaunch;
         if (relaunch) await relaunch();
       }) }, 'Jetzt installieren')
     );
   } catch (e) { if (manual) toast(txt(e)); }
+}
+function setChannel(ch) {
+  S.channel = ch === 'nightly' ? 'nightly' : 'stable';
+  saveS();
+  try { go('set', true); } catch { }
+  toast(S.channel === 'nightly' ? 'Nightly-Kanal aktiv' : 'Stable-Kanal aktiv');
 }
 // ---------- Changelog ----------
 const CHANGELOG = [
@@ -374,7 +381,20 @@ V.set = {
         h('p', { className: 'mut' }, 'Gespeicherte Logindaten liegen verschlüsselt im Windows-Tresor; das Passwort sieht nur das Rust-Backend.'),
         h('button', { className: 'btn ghost', style: 'margin-top:8px;width:100%', onclick: () => { Object.keys(localStorage).filter(k => k.startsWith('si.c.')).forEach(k => localStorage.removeItem(k)); toast('Zwischenspeicher geleert'); } }, 'Zwischenspeicher leeren')),
       h('div', { className: 'card' }, h('h2', {}, 'Gefahrenzone'), h('button', { className: 'btn danger', style: 'width:100%', onclick: () => sheet(h('h2', {}, 'Alles löschen?'), h('p', {}, 'Löscht Login, Zwischenspeicher, Einstellungen und alle lokalen App-Daten unwiderruflich.'), h('button', { className: 'btn danger', style: 'width:100%', onclick: wipeAll }, 'Ja, alles löschen')) }, 'Alles von der App löschen')),
-      h('div', { className: 'card' }, h('h2', {}, 'Über'), h('div', { className: 'item' }, h('span', {}, 'StudyIt'), verEl), h('button', { className: 'btn tonal', style: 'margin-top:8px;width:100%', onclick: () => checkUpdate(true) }, 'Nach Updates suchen'))];
+      h('div', { className: 'card' },
+        h('h2', {}, 'Updates'),
+        h('div', { className: 'item' }, h('span', {}, 'StudyIt'), verEl),
+        h('div', { className: 'upd-choice' + ((S.channel || 'stable') !== 'nightly' ? ' on' : ''), onclick: () => setChannel('stable') },
+          h('div', { className: 'upd-main' },
+            h('div', { className: 'upd-title' }, h('b', {}, 'Stable'), h('span', { className: 'pill p' }, 'Empfohlen')),
+            h('div', { className: 'mut' }, 'Getestete Version – sicher für den Alltag.')),
+          h('span', { className: 'upd-mark' }, (S.channel || 'stable') !== 'nightly' ? '●' : '')),
+        h('div', { className: 'upd-choice' + (S.channel === 'nightly' ? ' on' : ''), onclick: () => setChannel('nightly') },
+          h('div', { className: 'upd-main' },
+            h('div', { className: 'upd-title' }, h('b', {}, 'Nightly'), h('span', { className: 'pill tc' }, 'Beta')),
+            h('div', { className: 'mut' }, 'Tägliche Builds – neueste Funktionen, kann instabil sein.')),
+          h('span', { className: 'upd-mark' }, S.channel === 'nightly' ? '●' : '')),
+        h('button', { className: 'btn', style: 'width:100%;margin-top:10px', onclick: () => checkUpdate(true) }, 'Nach Updates suchen'))];
   }
 };
 async function wipeAll() {

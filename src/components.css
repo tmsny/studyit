@@ -78,6 +78,14 @@ input[type=search]{margin-bottom:8px}
 #topbar{position:fixed;top:0;left:0;right:0;z-index:30;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:calc(env(safe-area-inset-top) + 10px) 16px 10px;background:linear-gradient(var(--bg) 55%,transparent);pointer-events:none}
 #topbar .brand{font-weight:900;letter-spacing:-.03em;font-size:1.1rem;pointer-events:auto}
 #topbar .beta{font-size:.58rem;font-weight:800;letter-spacing:.09em;text-transform:uppercase;background:var(--p);color:var(--onp);padding:2px 7px;border-radius:9999px;vertical-align:middle;margin-left:5px}
+/* Update-Kanäle */
+.upd-choice{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border-radius:20px;background:var(--s2);margin-top:8px;cursor:pointer;border:2px solid transparent;transition:border-color .2s var(--ease),background .2s var(--ease)}
+.upd-choice.on{border-color:var(--p);background:var(--pc)}
+.upd-main{min-width:0}
+.upd-title{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.upd-title b{font-size:.95rem}
+.upd-choice .mut{font-size:.75rem;margin-top:2px}
+.upd-mark{color:var(--p);font-size:1.1rem;line-height:1;flex:none}
 #topbar .top-actions{display:flex;gap:8px;pointer-events:auto}
 .top-btn{position:relative;border:0;background:var(--s2);color:var(--fg);width:42px;height:42px;border-radius:9999px;font-size:1.05rem;cursor:pointer;display:grid;place-items:center;transition:transform .25s var(--ease)}
 .top-btn:active{transform:scale(.9)}
