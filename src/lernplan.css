@@ -13,6 +13,23 @@ details.lp-d>summary h2{margin:0}
 .lp-toggle{display:flex;gap:10px;align-items:center;margin-bottom:12px;font-weight:600;cursor:pointer}
 .lp-d .seg button{white-space:nowrap;padding:8px 14px}
 .lp-d .two .btn{align-self:center}
+/* v0.9.0 Lernkalender */
+.lp-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.lp-wd{text-align:center;font-size:.72rem;font-weight:700;color:var(--mut)}
+.lp-wk{grid-column:1/-1;font-size:.72rem;color:var(--mut);margin-top:6px}
+.lp-cell{border:0;border-radius:16px;background:var(--s2);color:var(--fg);padding:6px 2px 7px;min-height:58px;display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;font:inherit;transition:transform .2s var(--ease)}
+.lp-cell:active{transform:scale(.94)}
+.lp-cell .n{font-weight:800;font-size:.95rem;line-height:1.3}
+.lp-cell .m{font-size:.6rem;font-weight:700;line-height:1;min-height:11px;letter-spacing:.02em}
+.lp-cell.past{opacity:.3;pointer-events:none}
+.lp-cell.on{box-shadow:inset 0 0 0 2px var(--p)}
+.lp-cell.exam{background:var(--tc);color:var(--ot)}
+.lp-cell.today .n{background:var(--p);color:var(--onp);border-radius:9999px;padding:0 8px}
+.lp-cell.sel{outline:3px solid var(--fg);outline-offset:1px}
+.lp-legend{margin-top:8px;text-align:center}
+.lp-panel{background:var(--s2);border-radius:24px 24px 24px 10px;padding:14px 16px;margin-top:4px}
+.lp-panel h2{margin:0 0 6px}.lp-panel input[type=time]{background:var(--s1)}
+.lp-panel .item:last-child{border-bottom:0}
 .lp-unit-del{border:0;background:none;color:var(--mut);cursor:pointer;font-size:.95rem;padding:4px 8px;border-radius:9999px;line-height:1}
 .lp-unit-del:active{background:var(--s2)}
 .lp-hidden{margin-top:10px}

@@ -132,34 +132,55 @@
     return d;
   }
   const dayLabel = ds => { const n = dayDiff(ds); return n === 0 ? 'Heute' : n === 1 ? 'Morgen' : fmtDay(new Date(ds + 'T12:00')); };
-  const timePair = o => h('div', { className: 'lp-times' },
-    h('input', { type: 'time', value: o.from, onchange: e => { if (e.target.value) { o.from = e.target.value; LP.last = { from: o.from, to: o.to }; persist(); refresh(); } } }), h('span', { className: 'mut' }, '–'),
-    h('input', { type: 'time', value: o.to, onchange: e => { if (e.target.value) { o.to = e.target.value; LP.last = { from: o.from, to: o.to }; persist(); refresh(); } } }),
-    !win(o) && h('span', { className: 'pill tc' }, '⚠'));
+  // ---------- Lernkalender: Tag antippen = Lernzeit festlegen ----------
+  let sel = iso(new Date());
+  const same = (a, b) => !!a && !!b && a.from === b.from && a.to === b.to;
+  const timeInputs = (t, commit) => h('div', { className: 'lp-times' },
+    h('input', { type: 'time', value: t.from, onchange: e => { if (e.target.value) { t.from = e.target.value; commit(); } } }), h('span', { className: 'mut' }, '–'),
+    h('input', { type: 'time', value: t.to, onchange: e => { if (e.target.value) { t.to = e.target.value; commit(); } } }),
+    !win(t) && h('span', { className: 'pill tc' }, '⚠ Ende vor Start'));
 
-  function timesSection() {
-    const act = Object.keys(LP.week).map(Number).sort();
-    const rows = DAYS.map((name, i) => {
-      const d = LP.week[i], cb = h('input', { type: 'checkbox', checked: !!d });
-      cb.onchange = () => { if (cb.checked) LP.week[i] = { ...LP.last }; else delete LP.week[i]; persist(); refresh(); };
-      return h('div', { className: 'item lp-day' }, h('label', { className: 'lp-dayname' }, cb, name), d && timePair(d));
-    });
-    return det('times', !act.length, [h('div', {}, h('h2', {}, 'Lernzeiten'), h('span', { className: 'mut' }, act.length ? act.map(i => DOW[i]).join(', ') : 'Noch nichts festgelegt'))],
-      h('p', { className: 'mut' }, 'Tag antippen, dann Uhrzeit einstellen.'), ...rows,
-      h('div', { className: 'row', style: 'margin-top:12px' }, h('span', { className: 'mut' }, 'Länge einer Einheit'),
-        h('div', { className: 'seg' }, [30, 45, 60].map(m => h('button', { className: LP.unit === m ? 'on' : '', onclick: () => { LP.unit = m; persist(); refresh(); } }, m + ' min')))));
+  function dayPanel(ds, byDay, examDays) {
+    const dow = (new Date(ds + 'T12:00').getDay() + 6) % 7, name = DAYS[dow], ex = LP.extra.find(x => x.date === ds), tmpl = LP.week[dow];
+    const on = ex ? !ex.off : !!tmpl, cur = (ex && !ex.off ? ex : tmpl) || LP.last, t = { from: cur.from, to: cur.to };
+    // Nur dieser Tag: Eintrag nur anlegen, wenn er vom Wochenmuster abweicht
+    const set = (o, tt) => { LP.extra = LP.extra.filter(x => x.date !== ds); if (!(tmpl ? (o && same(tmpl, tt)) : !o)) LP.extra.push({ date: ds, from: tt.from, to: tt.to, off: !o }); if (o) LP.last = { from: tt.from, to: tt.to }; persist(); refresh(); };
+    const cb = h('input', { type: 'checkbox', checked: on }); cb.onchange = () => set(cb.checked, { ...t });
+    const rec = tmpl && on && same(tmpl, t), acts = [];
+    if (on && !rec) acts.push(h('button', { className: 'btn tonal', onclick: () => { LP.week[dow] = { from: t.from, to: t.to }; LP.extra = LP.extra.filter(x => x.date !== ds); LP.last = { ...t }; persist(); refresh(); } }, `Jeden ${name} so`));
+    if (!on && tmpl) acts.push(h('button', { className: 'btn tonal', onclick: () => { delete LP.week[dow]; LP.extra = LP.extra.filter(x => x.date !== ds); persist(); refresh(); } }, `Jeden ${name} nicht mehr`));
+    if (rec) acts.push(h('span', { className: 'pill' }, `wiederholt sich jeden ${name}`));
+    const units = byDay[ds] || [], exs = examDays[ds] || [];
+    return h('div', { className: 'lp-panel' },
+      h('h2', {}, `${name}, ${fmtDay(new Date(ds + 'T12:00')).replace(/^[^,]*, /, '')}`),
+      h('div', { className: 'item lp-day' }, h('label', { className: 'lp-dayname' }, cb, 'Lernen'), on && timeInputs(t, () => set(true, { ...t }))),
+      acts.length ? h('div', { className: 'wrap', style: 'margin-top:8px' }, acts) : null,
+      exs.map(e => h('div', { className: 'item' }, h('div', {}, h('b', {}, `${e.code} · ${e.title}`), e.desc && h('div', { className: 'mut' }, e.desc)), h('span', { className: 'pill tc' }, '⚠ Prüfung'))),
+      on ? (units.length ? [h('div', { className: 'mut', style: 'margin-top:10px' }, 'Einheiten'), units.map(unitRow)] : h('p', { className: 'mut' }, ds === iso(new Date()) ? 'Heute keine Einheit mehr offen.' : 'Keine Einheit an diesem Tag.')) : h('p', { className: 'mut' }, 'Schalte „Lernen“ ein, um diesen Tag einzuplanen.'));
   }
-  function extraSection() {
-    const add = date => { if (!date || LP.extra.some(x => x.date === date)) return; LP.extra.push({ date, ...LP.last, off: false }); LP.extra.sort((a, b) => a.date.localeCompare(b.date)); LP.open.extra = true; persist(); refresh(); };
-    const dIn = h('input', { type: 'date', value: iso(new Date(Date.now() + 864e5)) });
-    const list = LP.extra.map(x => h('div', { className: 'item lp-day' }, h('div', {}, h('b', {}, dayLabel(x.date)), x.off && h('div', { className: 'mut' }, 'frei – kein Lernen')),
-      h('div', { className: 'wrap' }, !x.off && timePair(x),
-        h('div', { className: 'seg' }, [[false, 'Lernen'], [true, 'Frei']].map(([v, l]) => h('button', { className: !!x.off === v ? 'on' : '', onclick: () => { x.off = v; persist(); refresh(); } }, l))),
-        h('button', { className: 'btn ghost', title: 'Entfernen', onclick: () => { LP.extra = LP.extra.filter(y => y !== x); persist(); refresh(); } }, '✕'))));
-    return det('extra', false, [h('div', {}, h('h2', {}, 'Spontane Tage'), h('span', { className: 'mut' }, LP.extra.length ? `${LP.extra.length} Tag(e) eingetragen` : 'Extra Lerntag oder freier Tag'))],
-      h('div', { className: 'wrap' }, h('button', { className: 'btn tonal', onclick: () => add(iso(new Date())) }, '+ Heute'), h('button', { className: 'btn tonal', onclick: () => add(iso(new Date(Date.now() + 864e5))) }, '+ Morgen')),
-      h('div', { className: 'two', style: 'margin:8px 0' }, dIn, h('button', { className: 'btn tonal', onclick: () => add(dIn.value) }, '+ Datum')), ...list);
+  function calendarCard(exams, plan) {
+    const todayS = iso(new Date()), m0 = monday(new Date()), byDay = {}, examDays = {};
+    for (const it of upcoming(plan.items)) (byDay[it.date] ||= []).push(it);
+    for (const e of exams) (examDays[e.date] ||= []).push(e);
+    if (sel < todayS) sel = todayS;
+    const grid = h('div', { className: 'lp-grid' }, DOW.map(d => h('div', { className: 'lp-wd' }, d)));
+    for (let w = 0; w < 4; w++) {
+      const a = new Date(m0); a.setDate(a.getDate() + 7 * w); const b = new Date(a); b.setDate(b.getDate() + 6);
+      const f = d => d.toLocaleDateString('de-DE', { day: 'numeric', month: 'short' });
+      grid.append(h('div', { className: 'lp-wk' }, `${f(a)} – ${f(b)}`));
+      for (let i = 0; i < 7; i++) {
+        const d = new Date(a); d.setDate(d.getDate() + i); const ds = iso(d), n = (byDay[ds] || []).length, ex = examDays[ds];
+        const cls = ['lp-cell', ds < todayS && 'past', ds === todayS && 'today', ds === sel && 'sel', windowFor(ds) && 'on', ex && 'exam'].filter(Boolean).join(' ');
+        grid.append(h('button', { className: cls, onclick: () => { sel = ds; refresh(); } }, h('span', { className: 'n' }, String(d.getDate())), h('span', { className: 'm' }, ex ? '⚠ ' + ex[0].code : n ? '●'.repeat(Math.min(n, 4)) : windowFor(ds) ? '○' : '')));
+      }
+    }
+    const total = upcoming(plan.items).length;
+    return det('cal', true, [h('div', {}, h('h2', {}, 'Kalender'), h('span', { className: 'mut' }, total ? `${total} Einheit(en) geplant` : 'Tippe einen Tag zum Einplanen'))],
+      grid, h('div', { className: 'mut lp-legend' }, '○ Lernzeit · ● Einheit · ⚠ Prüfung'),
+      h('div', { className: 'row', style: 'margin:12px 0' }, h('span', { className: 'mut' }, 'Länge einer Einheit'), h('div', { className: 'seg' }, [30, 45, 60].map(m => h('button', { className: LP.unit === m ? 'on' : '', onclick: () => { LP.unit = m; persist(); refresh(); } }, m + ' min')))),
+      dayPanel(sel, byDay, examDays));
   }
+
   function examCard(e, missing) {
     const c = cfgOf(e.key), done = doneOf(e.key), upd = patch => { LP.cfg[e.key] = { ...cfgOf(e.key), ...patch }; persist(); refresh(); };
     return det('e:' + e.key, false, [h('div', {}, h('b', {}, e.code + ' · ' + e.title), h('div', { className: 'mut' }, `${Math.min(done, c.units)} / ${c.units} erledigt · ${fmtDay(new Date(e.date + 'T12:00'))}`)), h('span', { className: 'pill tc' }, inDays(dayDiff(e.date)))],
@@ -191,7 +212,7 @@
   V.plan = {
     title: 'Lernplan', msg: 'Lade Prüfungen …',
     req: () => {
-      if (!ls('si.c.plan:', null)) save('si.c.plan:', { d: [] });          // Lernzeiten sind sofort bedienbar, auch bevor das Register geantwortet hat
+      if (!ls('si.c.plan:', null)) save('si.c.plan:', { d: [] });          // Kalender ist sofort bedienbar, auch bevor das Register geantwortet hat
       const m0 = monday(new Date()), r = { d: ['dashboard', { viewFuture: true }] };
       for (let i = 0; i < 4; i++) { const m = new Date(m0); m.setDate(m.getDate() + 7 * i); r['c' + i] = ['calendar', { startDate: iso(m) }]; }
       return r;
@@ -200,19 +221,13 @@
       lastD = D; for (const k in defs) delete defs[k];
       const exams = collectExams(D), plan = computePlan(exams), hasWin = Object.keys(LP.week).length || LP.extra.some(x => !x.off);
       save(PKEY, { items: plan.items, codes: Object.fromEntries(exams.map(e => [e.key, e.code])) });
-      const byDay = {}; for (const it of upcoming(plan.items)) if (dayDiff(it.date) < 14) (byDay[it.date] ||= []).push(it);
-      const days = Object.keys(byDay).sort();
-      const sections = [timesSection(), extraSection(), null, null];
-      const exCards = exams.map(e => examCard(e, hasWin ? plan.missing[e.key] : 0)), dayCards = days.map(ds => det('d:' + ds, true, [h('div', {}, h('h2', {}, dayLabel(ds)), h('span', { className: 'mut' }, `${byDay[ds].length} Einheit(en)`))], byDay[ds].map(unitRow)));
-      const anyOpen = Object.keys(defs).some(isOpen);
+      const cal = calendarCard(exams, plan), exCards = exams.map(e => examCard(e, hasWin ? plan.missing[e.key] : 0)), anyOpen = Object.keys(defs).some(isOpen);
       return [T('Lernplan'),
         h('div', { className: 'lp-top' }, h('button', { className: 'btn tonal', onclick: () => { for (const id of Object.keys(defs)) LP.open[id] = !anyOpen; persist(); refresh(); } }, anyOpen ? 'Alles einklappen' : 'Alles ausklappen')),
-        sections[0], sections[1],
+        cal,
         h('div', { className: 'lp-sec' }, h('h2', {}, 'Prüfungen'), h('button', { className: 'btn tonal', onclick: addGoal }, '+ Ziel')),
         ...(exCards.length ? exCards : [h('p', { className: 'mut card' }, 'Keine anstehenden Prüfungen.')]),
-        ...hiddenSection(),
-        h('div', { className: 'lp-sec' }, h('h2', {}, 'Dein Plan')),
-        ...(dayCards.length ? dayCards : [h('p', { className: 'mut card' }, hasWin ? 'Keine Lerneinheiten mehr offen.' : 'Lege oben deine Lernzeiten fest.')])];
+        ...hiddenSection()];
     }
   };
 
@@ -245,6 +260,6 @@
   // ---------- Navigation & Changelog ----------
   if (!NAV.some(n => n[0] === 'plan')) NAV.splice(4, 0, ['plan', '◔', 'Lernplan']);
   if (!$('shell').hidden) { $('nav').replaceChildren(...NAV.map(([id, ic, l]) => h('button', { id: 'n-' + id, title: l, onclick: () => go(id) }, ic, h('span', { className: 'l' }, l)))); [...$('nav').children].forEach(b => b.classList.toggle('on', b.id === 'n-' + view)); }
-  if (CHANGELOG[0]?.v !== '0.8.4') CHANGELOG.unshift({ v: '0.8.4', items: ['Lernzeiten: pro Wochentag eigene Uhrzeit, einfach antippen.', 'Spontane Tage: extra Lerntag oder freier Tag mit einem Tipp.', 'Alle Bereiche im Lernplan sind ein- und ausklappbar.', 'Prüfungen und einzelne Einheiten lassen sich entfernen und wiederherstellen.', 'Kalender neu gestaltet.'] });
+  if (CHANGELOG[0]?.v !== '0.9.0') CHANGELOG.unshift({ v: '0.9.0', items: ['Lernplan ist jetzt ein Kalender: Tag antippen, „Lernen“ einschalten, fertig.', 'Wochenmuster mit „Jeden Montag so“, spontane Tage und freie Tage direkt im Kalender.', 'Einheiten und Prüfungen siehst du am jeweiligen Tag.', 'Prüfungen und einzelne Einheiten lassen sich entfernen und wiederherstellen.'] }, { v: '0.8.4', items: ['Lernzeiten: pro Wochentag eigene Uhrzeit, einfach antippen.', 'Spontane Tage: extra Lerntag oder freier Tag mit einem Tipp.', 'Alle Bereiche im Lernplan sind ein- und ausklappbar.', 'Kalender neu gestaltet.'] });
   window.studyitPlan = { computePlan, collectExams, windowFor, LP };
 })();
