@@ -1,15 +1,19 @@
-// Lernplan (einfach): Lerntage antippen + eine Uhrzeit, Prüfungen aus dem Register, Einheiten werden automatisch verteilt.
+// Lernplan: Lernzeiten pro Wochentag, spontane Tage, Prüfungen aus dem Register, automatische Verteilung der Einheiten.
 // Hängt sich in app.js ein (Tab, Kalender-Overlay, Dashboard-Karte) – bestehender Code bleibt unverändert.
 (() => {
   const KEY = 'si.lp', PKEY = 'si.lp.plan';                  // nicht 'si.c.*' -> "Zwischenspeicher leeren" löscht den Lernplan nicht
-  const PRIO = ['Niedrig', 'Normal', 'Hoch', 'Kritisch'], PW = [0.5, 1, 2, 3.5], DOW = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const LP = Object.assign({ days: [], from: '16:00', to: '17:30', unit: 45, manual: [], cfg: {}, log: [], showInCal: false, hidden: [], hideInfo: {} }, ls(KEY, {}));
-  if (LP.slots?.length && !LP.days.length) { LP.days = [...new Set(LP.slots.map(s => s.dow))]; LP.from = LP.slots[0].from; LP.to = LP.slots[0].to; }
-  delete LP.slots; delete LP.once; delete LP.blocked;
+  const PRIO = ['Niedrig', 'Normal', 'Hoch', 'Kritisch'], PW = [0.5, 1, 2, 3.5], DOW = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'], DAYS = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
+  const LP = Object.assign({ week: {}, extra: [], last: { from: '16:00', to: '17:30' }, unit: 45, manual: [], cfg: {}, log: [], open: {}, showInCal: false, hidden: [], hideInfo: {} }, ls(KEY, {}));
+  // Übernahme älterer Versionen (slots / days+from+to)
+  const mig = (d, from, to) => { if (!LP.week[d]) LP.week[d] = { from, to }; };
+  for (const s of LP.slots || []) mig(s.dow, s.from, s.to);
+  for (const d of LP.days || []) mig(d, LP.from || '16:00', LP.to || '17:30');
+  for (const k of ['slots', 'once', 'blocked', 'days', 'from', 'to']) delete LP[k];
   LP.hidden = Array.isArray(LP.hidden) ? LP.hidden : [];
   LP.hideInfo = LP.hideInfo && typeof LP.hideInfo === 'object' ? LP.hideInfo : {};
-  const cutoff = iso(new Date(Date.now() - 90 * 864e5)); LP.log = LP.log.filter(l => l.date >= cutoff);
-  const persist = () => save(KEY, LP);
+  const todayS0 = iso(new Date()); LP.extra = LP.extra.filter(x => x.date >= todayS0);
+  LP.log = LP.log.filter(l => l.date >= iso(new Date(Date.now() - 90 * 864e5)));
+  const persist = () => save(KEY, LP); persist();
 
   const today0 = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
   const nowMin = () => { const n = new Date(); return n.getHours() * 60 + n.getMinutes(); };
@@ -18,15 +22,15 @@
   const cfgOf = k => Object.assign({ prio: 1, units: 4 }, LP.cfg[k]);
   const doneOf = k => LP.log.filter(l => l.ex === k).length;
   const upcoming = items => items.filter(i => i.date > iso(new Date()) || (i.date === iso(new Date()) && i.end > nowMin()));   // Vergangenes von heute ausblenden
+  const win = w => { const f = toMin(w.from), t = toMin(w.to); return f != null && t > f ? { from: f, to: t } : null; };
+  function windowFor(ds) {                                    // Lernfenster eines Tages: spontaner Eintrag > Wochenplan
+    const ex = LP.extra.find(x => x.date === ds); if (ex) return ex.off ? null : win(ex);
+    const d = LP.week[(new Date(ds + 'T12:00').getDay() + 6) % 7]; return d ? win(d) : null;
+  }
   function score(e, ds) {                                     // Dringlichkeit × Priorität
     const days = Math.max(1, Math.round((new Date(e.date + 'T00:00') - new Date(ds + 'T00:00')) / 864e5));
     const urg = 1 + 10 / days, w = PW[cfgOf(e.key).prio];
     return { urg, w, s: urg * w };
-  }
-  function windowFor(ds) {                                    // Lernfenster eines Tages (Minuten) oder null
-    if (!LP.days.includes((new Date(ds + 'T12:00').getDay() + 6) % 7)) return null;
-    const f = toMin(LP.from), t = toMin(LP.to);
-    return f != null && t > f ? { from: f, to: t } : null;
   }
 
   // ---------- Prüfungen: Dashboard + Kalender + eigene Ziele (nur ab morgen) ----------
@@ -76,7 +80,6 @@
     }
     return { items, missing: need };
   }
-
   function markDone(it) {                                    // Einheit erledigt -> Fortschritt +1, verschwindet aus allen Listen
     LP.log.push({ ex: it.key, date: it.date, time: it.start, min: it.min }); persist();
     const p = ls(PKEY, { items: [], codes: {} }); p.items = p.items.filter(x => !(x.key === it.key && x.date === it.date && x.start === it.start)); save(PKEY, p);
@@ -93,8 +96,7 @@
     else if (view === 'home') go('home');
     toast('Einheit entfernt');
   }
-
-  function removeExam(e) {                                   // Prüfung aus dem Lernplan entfernen (eigene Ziele löschen, Register-Prüfungen ausblenden)
+  function removeExam(e) {                                   // Prüfung aus Lernplan entfernen (eigene Ziele löschen, Register-Prüfungen ausblenden)
     if (e.manual) LP.manual = LP.manual.filter(m => 'm' + m.id !== e.key);
     else {
       if (!LP.hidden.includes(e.key)) LP.hidden.push(e.key);
@@ -119,30 +121,55 @@
       })))];
   }
 
-  // ---------- Tab ----------
-  let lastD = null;
+  // ---------- Tab: alles einklappbar ----------
+  let lastD = null; const defs = {};
   const refresh = () => { if (view === 'plan' && lastD) $('main').replaceChildren(...V.plan.render(lastD)); };
+  const isOpen = id => LP.open[id] ?? defs[id];
+  function det(id, def, head, ...body) {                      // einklappbare Karte, Zustand bleibt gespeichert
+    defs[id] = def;
+    const d = h('details', { className: 'card sub lp-d' }, h('summary', {}, ...head), ...body);
+    d.open = isOpen(id); d.ontoggle = () => { if (LP.open[id] !== d.open) { LP.open[id] = d.open; persist(); } };
+    return d;
+  }
   const dayLabel = ds => { const n = dayDiff(ds); return n === 0 ? 'Heute' : n === 1 ? 'Morgen' : fmtDay(new Date(ds + 'T12:00')); };
+  const timePair = o => h('div', { className: 'lp-times' },
+    h('input', { type: 'time', value: o.from, onchange: e => { if (e.target.value) { o.from = e.target.value; LP.last = { from: o.from, to: o.to }; persist(); refresh(); } } }), h('span', { className: 'mut' }, '–'),
+    h('input', { type: 'time', value: o.to, onchange: e => { if (e.target.value) { o.to = e.target.value; LP.last = { from: o.from, to: o.to }; persist(); refresh(); } } }),
+    !win(o) && h('span', { className: 'pill tc' }, '⚠'));
 
-  function timesCard() {
-    const days = DOW.map((n, i) => h('button', { className: 'pill' + (LP.days.includes(i) ? ' p' : ''), style: 'border:0;cursor:pointer', onclick: () => { LP.days = LP.days.includes(i) ? LP.days.filter(x => x !== i) : [...LP.days, i]; persist(); refresh(); } }, n));
-    const t = (key, label) => h('label', { className: 'mut' }, label, h('input', { type: 'time', value: LP[key], onchange: e => { if (e.target.value) { LP[key] = e.target.value; persist(); refresh(); } } }));
-    return h('div', { className: 'card' }, h('h2', {}, 'Lernzeiten'), h('div', { className: 'lp-days' }, days),
-      h('div', { className: 'two', style: 'margin-top:10px' }, t('from', 'Von'), t('to', 'Bis')),
-      h('div', { className: 'row', style: 'margin-top:10px' }, h('span', { className: 'mut' }, 'Länge einer Einheit'),
+  function timesSection() {
+    const act = Object.keys(LP.week).map(Number).sort();
+    const rows = DAYS.map((name, i) => {
+      const d = LP.week[i], cb = h('input', { type: 'checkbox', checked: !!d });
+      cb.onchange = () => { if (cb.checked) LP.week[i] = { ...LP.last }; else delete LP.week[i]; persist(); refresh(); };
+      return h('div', { className: 'item lp-day' }, h('label', { className: 'lp-dayname' }, cb, name), d && timePair(d));
+    });
+    return det('times', !act.length, [h('div', {}, h('h2', {}, 'Lernzeiten'), h('span', { className: 'mut' }, act.length ? act.map(i => DOW[i]).join(', ') : 'Noch nichts festgelegt'))],
+      h('p', { className: 'mut' }, 'Tag antippen, dann Uhrzeit einstellen.'), ...rows,
+      h('div', { className: 'row', style: 'margin-top:12px' }, h('span', { className: 'mut' }, 'Länge einer Einheit'),
         h('div', { className: 'seg' }, [30, 45, 60].map(m => h('button', { className: LP.unit === m ? 'on' : '', onclick: () => { LP.unit = m; persist(); refresh(); } }, m + ' min')))));
+  }
+  function extraSection() {
+    const add = date => { if (!date || LP.extra.some(x => x.date === date)) return; LP.extra.push({ date, ...LP.last, off: false }); LP.extra.sort((a, b) => a.date.localeCompare(b.date)); LP.open.extra = true; persist(); refresh(); };
+    const dIn = h('input', { type: 'date', value: iso(new Date(Date.now() + 864e5)) });
+    const list = LP.extra.map(x => h('div', { className: 'item lp-day' }, h('div', {}, h('b', {}, dayLabel(x.date)), x.off && h('div', { className: 'mut' }, 'frei – kein Lernen')),
+      h('div', { className: 'wrap' }, !x.off && timePair(x),
+        h('div', { className: 'seg' }, [[false, 'Lernen'], [true, 'Frei']].map(([v, l]) => h('button', { className: !!x.off === v ? 'on' : '', onclick: () => { x.off = v; persist(); refresh(); } }, l))),
+        h('button', { className: 'btn ghost', title: 'Entfernen', onclick: () => { LP.extra = LP.extra.filter(y => y !== x); persist(); refresh(); } }, '✕'))));
+    return det('extra', false, [h('div', {}, h('h2', {}, 'Spontane Tage'), h('span', { className: 'mut' }, LP.extra.length ? `${LP.extra.length} Tag(e) eingetragen` : 'Extra Lerntag oder freier Tag'))],
+      h('div', { className: 'wrap' }, h('button', { className: 'btn tonal', onclick: () => add(iso(new Date())) }, '+ Heute'), h('button', { className: 'btn tonal', onclick: () => add(iso(new Date(Date.now() + 864e5))) }, '+ Morgen')),
+      h('div', { className: 'two', style: 'margin:8px 0' }, dIn, h('button', { className: 'btn tonal', onclick: () => add(dIn.value) }, '+ Datum')), ...list);
   }
   function examCard(e, missing) {
     const c = cfgOf(e.key), done = doneOf(e.key), upd = patch => { LP.cfg[e.key] = { ...cfgOf(e.key), ...patch }; persist(); refresh(); };
-    const pct = c.units ? Math.min(100, done / c.units * 100) : 0;
-    return h('div', { className: 'card' },
-      h('div', { className: 'row' }, h('div', {}, h('b', {}, e.code + ' · ' + e.title), h('div', { className: 'mut' }, fmtDay(new Date(e.date + 'T12:00')) + (e.desc ? ' · ' + e.desc : ''))), h('span', { className: 'pill tc' }, inDays(dayDiff(e.date)))),
-      h('div', { className: 'row', style: 'margin-top:10px;flex-wrap:wrap' },
+    return det('e:' + e.key, false, [h('div', {}, h('b', {}, e.code + ' · ' + e.title), h('div', { className: 'mut' }, `${Math.min(done, c.units)} / ${c.units} erledigt · ${fmtDay(new Date(e.date + 'T12:00'))}`)), h('span', { className: 'pill tc' }, inDays(dayDiff(e.date)))],
+      e.desc && h('p', { className: 'mut' }, e.desc),
+      h('div', { className: 'row', style: 'flex-wrap:wrap' },
         h('div', { className: 'seg' }, h('button', { onclick: () => upd({ prio: Math.max(0, c.prio - 1) }) }, '▼'), h('button', { className: 'on' }, PRIO[c.prio]), h('button', { onclick: () => upd({ prio: Math.min(3, c.prio + 1) }) }, '▲')),
-        h('div', { className: 'seg' }, h('button', { onclick: () => upd({ units: Math.max(0, c.units - 1) }) }, '−'), h('button', { className: 'on' }, c.units + ' Einh.'), h('button', { onclick: () => upd({ units: Math.min(30, c.units + 1) }) }, '+'))),
-      h('div', { className: 'lp-bar' }, h('div', { style: `width:${pct}%` })),
-      h('div', { className: 'row', style: 'margin-top:6px' }, h('span', { className: 'mut' }, `${Math.min(done, c.units)} / ${c.units} erledigt`),
-        missing > 0 && h('span', { className: 'pill tc' }, `⚠ ${missing} ohne Lernzeit`),
+        h('div', { className: 'seg' }, h('button', { onclick: () => upd({ units: Math.max(1, c.units - 1) }) }, '−'), h('button', { className: 'on' }, c.units + ' Einh.'), h('button', { onclick: () => upd({ units: Math.min(30, c.units + 1) }) }, '+'))),
+      h('div', { className: 'lp-bar' }, h('div', { style: `width:${Math.min(100, done / c.units * 100)}%` })),
+      h('div', { className: 'row', style: 'margin-top:10px' },
+        missing > 0 ? h('span', { className: 'pill tc' }, `⚠ ${missing} Einheit(en) ohne Lernzeit`) : h('span', { className: 'mut' }, e.manual ? 'Eigenes Ziel' : 'Aus dem Register'),
         h('button', { className: 'btn ghost', title: 'Aus Lernplan entfernen', onclick: () => removeExam(e) }, 'Entfernen')));
   }
   function addGoal() {
@@ -150,6 +177,15 @@
       h('input', { name: 'date', type: 'date', required: true, value: iso(new Date(Date.now() + 7 * 864e5)) }), h('button', { className: 'btn', style: 'width:100%;margin-top:8px' }, 'Hinzufügen'));
     f.onsubmit = e => { e.preventDefault(); LP.manual.push({ id: Date.now(), ...Object.fromEntries(new FormData(f)) }); persist(); $('sheet').close(); refresh(); };
     sheet(f);
+  }
+  function unitRow(it) {
+    const cb = h('input', { type: 'checkbox' });
+    const del = h('button', { className: 'lp-unit-del', title: 'Einheit entfernen', onclick: ev => { ev.preventDefault(); ev.stopPropagation(); removeUnit(it); } }, '✕');
+    const row = h('div', { className: 'item' },
+      h('div', {}, h('b', {}, `${hm(it.start)} · ${it.code}`), h('div', { className: 'mut' }, `Einheit ${it.no}/${it.total} · Test ${inDays(dayDiff(it.examDate))}`)),
+      h('div', { className: 'wrap', style: 'align-items:center' }, del, cb));
+    cb.onchange = () => { row.classList.add('done'); setTimeout(() => markDone(it), 350); };
+    return row;
   }
 
   V.plan = {
@@ -161,30 +197,24 @@
       return r;
     },
     render: D => {
-      lastD = D;
-      const exams = collectExams(D), plan = computePlan(exams);
+      lastD = D; for (const k in defs) delete defs[k];
+      const exams = collectExams(D), plan = computePlan(exams), hasWin = Object.keys(LP.week).length || LP.extra.some(x => !x.off);
       save(PKEY, { items: plan.items, codes: Object.fromEntries(exams.map(e => [e.key, e.code])) });
       const byDay = {}; for (const it of upcoming(plan.items)) if (dayDiff(it.date) < 14) (byDay[it.date] ||= []).push(it);
-      const out = [T('Lernplan'), timesCard(),
-        h('div', { className: 'lp-sec' }, h('h2', {}, 'Prüfungen'), h('button', { className: 'btn tonal', onclick: addGoal }, '+ Ziel')),
-        ...(exams.length ? exams.map(e => examCard(e, LP.days.length ? plan.missing[e.key] : 0)) : [h('p', { className: 'mut card' }, 'Keine anstehenden Prüfungen.')]),
-        ...hiddenSection(),
-        h('div', { className: 'lp-sec' }, h('h2', {}, 'Dein Plan'))];
       const days = Object.keys(byDay).sort();
-      if (!days.length) out.push(h('p', { className: 'mut card' }, LP.days.length ? 'Keine Lerneinheiten mehr offen.' : 'Wähle oben deine Lerntage.'));
-      for (const ds of days) out.push(h('div', { className: 'card' }, h('h2', {}, dayLabel(ds)), byDay[ds].map(unitRow)));
-      return out;
+      const sections = [timesSection(), extraSection(), null, null];
+      const exCards = exams.map(e => examCard(e, hasWin ? plan.missing[e.key] : 0)), dayCards = days.map(ds => det('d:' + ds, true, [h('div', {}, h('h2', {}, dayLabel(ds)), h('span', { className: 'mut' }, `${byDay[ds].length} Einheit(en)`))], byDay[ds].map(unitRow)));
+      const anyOpen = Object.keys(defs).some(isOpen);
+      return [T('Lernplan'),
+        h('div', { className: 'lp-top' }, h('button', { className: 'btn tonal', onclick: () => { for (const id of Object.keys(defs)) LP.open[id] = !anyOpen; persist(); refresh(); } }, anyOpen ? 'Alles einklappen' : 'Alles ausklappen')),
+        sections[0], sections[1],
+        h('div', { className: 'lp-sec' }, h('h2', {}, 'Prüfungen'), h('button', { className: 'btn tonal', onclick: addGoal }, '+ Ziel')),
+        ...(exCards.length ? exCards : [h('p', { className: 'mut card' }, 'Keine anstehenden Prüfungen.')]),
+        ...hiddenSection(),
+        h('div', { className: 'lp-sec' }, h('h2', {}, 'Dein Plan')),
+        ...(dayCards.length ? dayCards : [h('p', { className: 'mut card' }, hasWin ? 'Keine Lerneinheiten mehr offen.' : 'Lege oben deine Lernzeiten fest.')])];
     }
   };
-  function unitRow(it) {
-    const cb = h('input', { type: 'checkbox' });
-    const del = h('button', { className: 'lp-unit-del', title: 'Einheit entfernen', onclick: ev => { ev.preventDefault(); ev.stopPropagation(); removeUnit(it); } }, '✕');
-    const row = h('div', { className: 'item' },
-      h('div', {}, h('b', {}, `${hm(it.start)} · ${it.code}`), h('div', { className: 'mut' }, `Einheit ${it.no}/${it.total} · Test ${inDays(dayDiff(it.examDate))}`)),
-      h('div', { className: 'wrap', style: 'align-items:center' }, del, cb));
-    cb.onchange = () => { row.classList.add('done'); setTimeout(() => markDone(it), 350); };
-    return row;
-  }
 
   // ---------- Kalender-Overlay (nur offene, zukünftige Einheiten) ----------
   const _rc = renderCalendar;
@@ -215,11 +245,6 @@
   // ---------- Navigation & Changelog ----------
   if (!NAV.some(n => n[0] === 'plan')) NAV.splice(4, 0, ['plan', '◔', 'Lernplan']);
   if (!$('shell').hidden) { $('nav').replaceChildren(...NAV.map(([id, ic, l]) => h('button', { id: 'n-' + id, title: l, onclick: () => go(id) }, ic, h('span', { className: 'l' }, l)))); [...$('nav').children].forEach(b => b.classList.toggle('on', b.id === 'n-' + view)); }
-  if (CHANGELOG[0]?.v !== '0.8.0') CHANGELOG.unshift({ v: '0.8.0', items: [
-    'Neuer Lernplan-Tab: Lerntage und Uhrzeit festlegen, Prüfungen aus dem Register übernehmen.',
-    'Automatische Verteilung der Lerneinheiten nach Priorität und Dringlichkeit, mit Fortschritt und Warnung bei zu wenig Lernzeit.',
-    'Lernplan optional im Kalender und als Karte im Dashboard; Prüfungen und einzelne Einheiten lassen sich entfernen und wiederherstellen.',
-    'Neuer Kalender-Look mit Akzentbalken und hervorgehobenem heutigen Tag.'
-  ] });
+  if (CHANGELOG[0]?.v !== '0.8.4') CHANGELOG.unshift({ v: '0.8.4', items: ['Lernzeiten: pro Wochentag eigene Uhrzeit, einfach antippen.', 'Spontane Tage: extra Lerntag oder freier Tag mit einem Tipp.', 'Alle Bereiche im Lernplan sind ein- und ausklappbar.', 'Prüfungen und einzelne Einheiten lassen sich entfernen und wiederherstellen.', 'Kalender neu gestaltet.'] });
   window.studyitPlan = { computePlan, collectExams, windowFor, LP };
 })();

@@ -1,9 +1,18 @@
-/* v0.8.3 Lernplan – nutzt die vorhandenen Karten, Pills und Segmente */
+/* v0.8.4 Lernplan – nutzt die vorhandenen Karten, Pills und Segmente */
+.lp-top{display:flex;justify-content:flex-end;margin:-6px 0 12px}
 .lp-sec{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:22px 2px 10px}.lp-sec h2{margin:0;font-size:1.15rem}
-.lp-days{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}.lp-days .pill{justify-content:center;padding:9px 0;font-size:.85rem}
+details.lp-d>summary>div{flex:1;min-width:0}
+details.lp-d>summary::after{content:"⌄";color:var(--mut);font-size:1.3rem;line-height:1;transition:transform .25s var(--ease)}
+details.lp-d[open]>summary::after{transform:rotate(180deg)}
+details.lp-d>summary h2{margin:0}
+.lp-day{flex-wrap:wrap}
+.lp-dayname{display:flex;align-items:center;gap:12px;font-weight:700;cursor:pointer;min-width:130px}
+.lp-times{display:flex;align-items:center;gap:6px}.lp-times input{width:auto;min-width:0;margin:0;padding:8px 12px}
 .lp-bar{height:10px;border-radius:9999px;background:var(--s2);overflow:hidden;margin-top:12px}
 .lp-bar>div{height:100%;border-radius:9999px;background:var(--p);transition:width .4s var(--ease)}
 .lp-toggle{display:flex;gap:10px;align-items:center;margin-bottom:12px;font-weight:600;cursor:pointer}
+.lp-d .seg button{white-space:nowrap;padding:8px 14px}
+.lp-d .two .btn{align-self:center}
 .lp-unit-del{border:0;background:none;color:var(--mut);cursor:pointer;font-size:.95rem;padding:4px 8px;border-radius:9999px;line-height:1}
 .lp-unit-del:active{background:var(--s2)}
 .lp-hidden{margin-top:10px}
