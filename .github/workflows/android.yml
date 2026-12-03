@@ -87,11 +87,13 @@ jobs:
           s=open(p).read()
           if 'import java.io.FileInputStream' not in s:
               s='import java.io.FileInputStream\n'+s
+          if 'import java.util.Properties' not in s:
+              s='import java.util.Properties\n'+s
           if 'create("release")' not in s:
               block='''signingConfigs {
               create("release") {
                   val keystorePropertiesFile = rootProject.file("keystore.properties")
-                  val keystoreProperties = java.util.Properties()
+                  val keystoreProperties = Properties()
                   if (keystorePropertiesFile.exists()) {
                       keystoreProperties.load(FileInputStream(keystorePropertiesFile))
                   }
