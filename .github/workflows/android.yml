@@ -47,6 +47,10 @@ jobs:
             ~/.gradle/wrapper
           key: gradle-${{ runner.os }}-v1
 
+      - name: Install Tauri CLI for Android Gradle
+        working-directory: src-tauri
+        run: npm ci --no-audit --no-fund
+
       - name: Init Android project
         run: npx --yes @tauri-apps/cli@2 android init --ci --skip-targets-install
 

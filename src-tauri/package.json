@@ -1,0 +1,11 @@
+{
+  "name": "studyit-tauri",
+  "private": true,
+  "version": "0.9.0",
+  "scripts": {
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}

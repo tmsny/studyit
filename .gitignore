@@ -1,3 +1,4 @@
 /src-tauri/target
 /src-tauri/gen
+/src-tauri/node_modules
 build.log
