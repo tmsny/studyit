@@ -86,6 +86,11 @@ input[type=search]{margin-bottom:8px}
 .upd-title b{font-size:.95rem}
 .upd-choice .mut{font-size:.75rem;margin-top:2px}
 .upd-mark{color:var(--p);font-size:1.1rem;line-height:1;flex:none}
+/* Android: Extras-Sheet */
+.extras-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.extras-item{display:flex;align-items:center;gap:10px;padding:14px;border-radius:20px;background:var(--s2);border:0;color:var(--fg);font:inherit;font-weight:700;cursor:pointer;text-align:left}
+.extras-item:active{background:var(--pc)}
+.extras-ic{font-size:1.25rem;line-height:1}
 #topbar .top-actions{display:flex;gap:8px;pointer-events:auto}
 .top-btn{position:relative;border:0;background:var(--s2);color:var(--fg);width:42px;height:42px;border-radius:9999px;font-size:1.05rem;cursor:pointer;display:grid;place-items:center;transition:transform .25s var(--ease)}
 .top-btn:active{transform:scale(.9)}

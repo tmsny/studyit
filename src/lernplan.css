@@ -34,3 +34,21 @@ details.lp-d>summary h2{margin:0}
 .lp-unit-del:active{background:var(--s2)}
 .lp-hidden{margin-top:10px}
 .lp-hidden summary{cursor:pointer;font-weight:600;color:var(--mut)}
+/* Mobile: kompakter Kalender, saubere Touch-Ziele */
+@media(max-width:560px){
+  .lp-grid{gap:3px}
+  .lp-wd{font-size:.65rem}
+  .lp-wk{font-size:.66rem;margin-top:4px}
+  .lp-cell{min-height:50px;border-radius:13px;padding:5px 1px;gap:2px}
+  .lp-cell .n{font-size:.84rem}
+  .lp-cell .m{font-size:.5rem;letter-spacing:0}
+  .lp-panel{padding:12px;border-radius:20px 20px 20px 8px}
+  .lp-panel h2{font-size:1rem}
+  .lp-times{gap:4px}
+  .lp-times input{padding:6px 8px;font-size:.82rem}
+  .lp-sec{margin:16px 0 8px}
+  .lp-sec h2{font-size:1.05rem}
+  .lp-top .btn{padding:8px 14px}
+  .lp-d .seg button{padding:7px 10px;font-size:.8rem}
+  details.lp-d>summary{padding:2px 0}
+}
