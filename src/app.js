@@ -27,8 +27,8 @@ $('login').onsubmit = async e => {
     S.school = $('school').value; saveS(); $('pass').value = ''; status('Angemeldet'); start();
   } catch (x) { $('err').textContent = txt(x); status('Login fehlgeschlagen'); }
 };
-const NAV = [['home', '⌂', 'Start'], ['grades', '★', 'Noten'], ['cal', '▦', 'Kalender'], ['hw', '✓', 'Aufgaben'], ['msg', '✉', 'Post'], ['abs', '⚑', 'Absenzen'], ['set', '⚙', 'Optionen']];
-let view = 'home', week = monday(new Date()), calMode = innerWidth < 700 ? 'day' : 'week', calDay = iso(new Date()), calFilter = 'all', hwFuture = true, syncT, refT, lastUnread = null, selMsg = null, seq = 0;
+const NAV = [['home', picon('home'), 'Start'], ['grades', picon('grades'), 'Noten'], ['cal', picon('cal'), 'Kalender'], ['hw', picon('hw'), 'Aufgaben'], ['msg', picon('msg'), 'Post'], ['abs', picon('abs'), 'Absenzen'], ['set', picon('set'), 'Optionen']];
+let view = 'home', week = monday(new Date()), calMode = 'week', calDay = iso(new Date()), calFilter = 'all', hwFuture = true, syncT, refT, lastUnread = null, selMsg = null, seq = 0;
 let gSort = 'avg', semester = null, msgQ = '', msgF = 'all';
 let updChecked = false;
 async function checkUpdate(manual) {
@@ -407,6 +407,8 @@ async function wipeAll() {
 $('login').hidden = false;
 $('btn-bell').onclick = openBell;
 $('btn-changelog').onclick = showChangelog;
+$('btn-changelog').prepend(picon('news', 20));
+$('btn-bell').prepend(picon('bell', 20));
 bellRender();
 (async () => {
   try {

@@ -9,3 +9,16 @@
 .cal .ev b{font-size:.8rem;letter-spacing:.02em}
 .cal .ev.exam{background:var(--tc);color:var(--ot);border-left-color:var(--ot)}
 .cal .ev.study{background:var(--p);color:var(--onp);border-left-color:var(--onp);z-index:3;left:8px}
+
+@media(max-width:700px){
+  #main{padding-left:14px;padding-right:14px}
+  .cal{grid-template-columns:30px repeat(var(--n),minmax(0,1fr));padding:12px 8px 16px;column-gap:3px;border-radius:22px}
+  .cal .head{font-size:.68rem;padding:5px 1px 7px}
+  .cal .col{min-width:0}
+  .cal .ev{left:1px;right:1px;padding:5px;font-size:.64rem;border-radius:11px;border-left-width:3px}
+  .cal .ev b{font-size:.7rem}
+  .cal .ev .bd{font-size:.6rem}
+  .cal .t{font-size:.58rem}
+  .cal .t span{right:3px}
+  .cal .ad .pill{font-size:.58rem;padding:1px 4px}
+}

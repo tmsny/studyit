@@ -54,14 +54,37 @@ jobs:
       - name: Init Android project
         run: npx --yes @tauri-apps/cli@2 android init --ci --skip-targets-install
 
-      - name: Build debug APK
+      - name: Configure Android release signing
+        run: |
+          python3 - <<'PY'
+          import re
+          p = 'src-tauri/gen/android/app/build.gradle.kts'
+          s = open(p).read()
+          line = 'signingConfig = signingConfigs.getByName("debug")'
+          if line not in s:
+              s2 = re.sub(r'(getByName\("release"\)\s*\{)', r'\1\n            ' + line, s, count=1)
+              if s2 == s:
+                  raise SystemExit('release buildType not found in ' + p)
+              open(p, 'w').write(s2)
+          print('release signing configured')
+          PY
+          MANIFEST=src-tauri/gen/android/app/src/main/AndroidManifest.xml
+          if ! grep -q REQUEST_INSTALL_PACKAGES "$MANIFEST"; then
+            sed -i 's#<application#<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n    <application#' "$MANIFEST"
+          fi
+
+      - name: Build release APK (arm64)
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           for i in 1 2 3; do
-            npx --yes @tauri-apps/cli@2 android build --apk --debug && exit 0
+            npx --yes @tauri-apps/cli@2 android build --apk --target aarch64 && exit 0
             echo "Build-Versuch $i fehlgeschlagen – neuer Versuch in 30s..."
             sleep 30
           done
-          exit 1
+          echo "Release fehlgeschlagen, baue Debug arm64..."
+          npx --yes @tauri-apps/cli@2 android build --apk --debug --target aarch64
 
       - name: List APK
         run: find src-tauri/gen/android/app/build/outputs -name "*.apk" -print
@@ -69,4 +92,4 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: studyit-apk
-          path: src-tauri/gen/android/app/build/outputs/**/*.apk
+          path: src-tauri/gen/android/app/build/outputs/**/*.apk*

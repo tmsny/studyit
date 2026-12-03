@@ -10,16 +10,16 @@
   document.addEventListener('gesturestart', e => e.preventDefault(), { passive: false });
 
   const MAIN = [
-    ['home', '⌂', 'Start'],
-    ['grades', '★', 'Noten'],
-    ['hw', '✓', 'Hausaufgaben'],
-    ['plan', '◔', 'Lernplan']
+    ['home', picon('home'), 'Start'],
+    ['grades', picon('grades'), 'Noten'],
+    ['hw', picon('hw'), 'Hausaufgaben'],
+    ['plan', picon('plan'), 'Lernplan']
   ];
   const EXTRA = [
-    ['cal', '▦', 'Kalender'],
-    ['msg', '✉', 'Post'],
-    ['abs', '⚑', 'Absenzen'],
-    ['set', '⚙', 'Optionen']
+    ['cal', picon('cal'), 'Kalender'],
+    ['msg', picon('msg'), 'Post'],
+    ['abs', picon('abs'), 'Absenzen'],
+    ['set', picon('set'), 'Optionen']
   ];
   const extraIds = EXTRA.map(x => x[0]);
 
@@ -32,7 +32,7 @@
     const nav = $('nav'); if (!nav) return;
     nav.replaceChildren(
       ...MAIN.map(([id, ic, l]) => h('button', { id: 'n-' + id, title: l, onclick: () => go(id) }, ic, h('span', { className: 'l' }, l))),
-      h('button', { id: 'n-extra', title: 'Extras', onclick: openExtras }, '⋯', h('span', { className: 'l' }, 'Extras'))
+      h('button', { id: 'n-extra', title: 'Extras', onclick: openExtras }, picon('extra'), h('span', { className: 'l' }, 'Extras'))
     );
     mark(view);
   }

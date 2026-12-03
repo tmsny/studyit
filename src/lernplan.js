@@ -138,7 +138,7 @@
   const timeInputs = (t, commit) => h('div', { className: 'lp-times' },
     h('input', { type: 'time', value: t.from, onchange: e => { if (e.target.value) { t.from = e.target.value; commit(); } } }), h('span', { className: 'mut' }, '–'),
     h('input', { type: 'time', value: t.to, onchange: e => { if (e.target.value) { t.to = e.target.value; commit(); } } }),
-    !win(t) && h('span', { className: 'pill tc' }, '⚠ Ende vor Start'));
+    !win(t) && h('span', { className: 'pill tc' }, picon('warn', 14), ' Ende vor Start'));
 
   function dayPanel(ds, byDay, examDays) {
     const dow = (new Date(ds + 'T12:00').getDay() + 6) % 7, name = DAYS[dow], ex = LP.extra.find(x => x.date === ds), tmpl = LP.week[dow];
@@ -155,7 +155,7 @@
       h('h2', {}, `${name}, ${fmtDay(new Date(ds + 'T12:00')).replace(/^[^,]*, /, '')}`),
       h('div', { className: 'item lp-day' }, h('label', { className: 'lp-dayname' }, cb, 'Lernen'), on && timeInputs(t, () => set(true, { ...t }))),
       acts.length ? h('div', { className: 'wrap', style: 'margin-top:8px' }, acts) : null,
-      exs.map(e => h('div', { className: 'item' }, h('div', {}, h('b', {}, `${e.code} · ${e.title}`), e.desc && h('div', { className: 'mut' }, e.desc)), h('span', { className: 'pill tc' }, '⚠ Prüfung'))),
+      exs.map(e => h('div', { className: 'item' }, h('div', {}, h('b', {}, `${e.code} · ${e.title}`), e.desc && h('div', { className: 'mut' }, e.desc)), h('span', { className: 'pill tc' }, picon('warn', 14), ' Prüfung'))),
       on ? (units.length ? [h('div', { className: 'mut', style: 'margin-top:10px' }, 'Einheiten'), units.map(unitRow)] : h('p', { className: 'mut' }, ds === iso(new Date()) ? 'Heute keine Einheit mehr offen.' : 'Keine Einheit an diesem Tag.')) : h('p', { className: 'mut' }, 'Schalte „Lernen“ ein, um diesen Tag einzuplanen.'));
   }
   function calendarCard(exams, plan) {
@@ -169,7 +169,7 @@
       const cls = ['lp-cell', ds < todayS && 'past', ds === todayS && 'today', ds === sel && 'sel', windowFor(ds) && 'on', ex && 'exam'].filter(Boolean).join(' ');
       return h('button', { className: cls, onclick: () => { sel = ds; refresh(); } },
         h('span', { className: 'n' }, String(d.getDate())),
-        h('span', { className: 'm' }, ex ? '⚠ ' + ex[0].code : n ? '●'.repeat(Math.min(n, 4)) : windowFor(ds) ? '○' : ''));
+        h('span', { className: 'm' }, ex ? [picon('warn', 12), ' ' + ex[0].code] : n ? Array.from({ length: Math.min(n, 4) }, () => h('i', { className: 'lp-dot' })) : windowFor(ds) ? h('i', { className: 'lp-ring' }) : ''));
     };
     const mobile = innerWidth < 700;
     let grid, weekbar = null;
@@ -180,9 +180,9 @@
       grid = h('div', { className: 'lp-grid' }, DOW.map(d => h('div', { className: 'lp-wd' }, d)), ...cells);
       const goWeek = n => { calWeek = Math.max(0, calWeek + n); const w = new Date(m0); w.setDate(w.getDate() + 7 * calWeek); const old = new Date(sel + 'T12:00'); w.setDate(w.getDate() + ((old.getDay() + 6) % 7)); sel = iso(w); refresh(); };
       weekbar = h('div', { className: 'lp-weekbar' },
-        h('button', { className: 'lp-nav', onclick: () => goWeek(-1) }, '‹'),
+        h('button', { className: 'lp-nav', onclick: () => goWeek(-1) }, picon('chevron-left', 20)),
         h('span', {}, `${f(a)} – ${f(b)}`),
-        h('button', { className: 'lp-nav', onclick: () => goWeek(1) }, '›'),
+        h('button', { className: 'lp-nav', onclick: () => goWeek(1) }, picon('chevron-right', 20)),
         h('button', { className: 'lp-today', onclick: () => { calWeek = 0; sel = todayS; refresh(); } }, 'Heute'));
     } else {
       grid = h('div', { className: 'lp-grid' }, DOW.map(d => h('div', { className: 'lp-wd' }, d)));
@@ -195,7 +195,7 @@
     const total = upcoming(plan.items).length;
     return det('cal', true, [h('div', {}, h('h2', {}, 'Kalender'), h('span', { className: 'mut' }, total ? `${total} Einheit(en) geplant` : 'Tippe einen Tag zum Einplanen'))],
       weekbar,
-      grid, h('div', { className: 'mut lp-legend' }, '○ Lernzeit · ● Einheit · ⚠ Prüfung'),
+      grid, h('div', { className: 'mut lp-legend' }, h('i', { className: 'lp-ring' }), ' Lernzeit · ', h('i', { className: 'lp-dot' }), ' Einheit · ', picon('warn', 13), ' Prüfung'),
       h('div', { className: 'row', style: 'margin:12px 0' }, h('span', { className: 'mut' }, 'Länge einer Einheit'), h('div', { className: 'seg' }, [30, 45, 60].map(m => h('button', { className: LP.unit === m ? 'on' : '', onclick: () => { LP.unit = m; persist(); refresh(); } }, m + ' min')))),
       dayPanel(sel, byDay, examDays));
   }
@@ -209,7 +209,7 @@
         h('div', { className: 'seg' }, h('button', { onclick: () => upd({ units: Math.max(1, c.units - 1) }) }, '−'), h('button', { className: 'on' }, c.units + ' Einh.'), h('button', { onclick: () => upd({ units: Math.min(30, c.units + 1) }) }, '+'))),
       h('div', { className: 'lp-bar' }, h('div', { style: `width:${Math.min(100, done / c.units * 100)}%` })),
       h('div', { className: 'row', style: 'margin-top:10px' },
-        missing > 0 ? h('span', { className: 'pill tc' }, `⚠ ${missing} Einheit(en) ohne Lernzeit`) : h('span', { className: 'mut' }, e.manual ? 'Eigenes Ziel' : 'Aus dem Register'),
+        missing > 0 ? h('span', { className: 'pill tc' }, picon('warn', 14), ` ${missing} Einheit(en) ohne Lernzeit`) : h('span', { className: 'mut' }, e.manual ? 'Eigenes Ziel' : 'Aus dem Register'),
         h('button', { className: 'btn ghost', title: 'Aus Lernplan entfernen', onclick: () => removeExam(e) }, 'Entfernen')));
   }
   function addGoal() {
@@ -220,7 +220,7 @@
   }
   function unitRow(it) {
     const cb = h('input', { type: 'checkbox' });
-    const del = h('button', { className: 'lp-unit-del', title: 'Einheit entfernen', onclick: ev => { ev.preventDefault(); ev.stopPropagation(); removeUnit(it); } }, '✕');
+    const del = h('button', { className: 'lp-unit-del', title: 'Einheit entfernen', onclick: ev => { ev.preventDefault(); ev.stopPropagation(); removeUnit(it); } }, picon('x', 16));
     const row = h('div', { className: 'item' },
       h('div', {}, h('b', {}, `${hm(it.start)} · ${it.code}`), h('div', { className: 'mut' }, `Einheit ${it.no}/${it.total} · Test ${inDays(dayDiff(it.examDate))}`)),
       h('div', { className: 'wrap', style: 'align-items:center' }, del, cb));
