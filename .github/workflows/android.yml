@@ -38,7 +38,7 @@ jobs:
           echo "ANDROID_HOME=$ANDROID_SDK_ROOT" >> $GITHUB_ENV
 
       - name: Init Android project
-        run: npx --yes @tauri-apps/cli@2 android init
+        run: npx --yes @tauri-apps/cli@2 android init --ci --skip-targets-install
 
       - name: Build debug APK
         run: npx --yes @tauri-apps/cli@2 android build --apk --debug
