@@ -35,7 +35,10 @@ async function checkUpdate(manual) {
   try {
     const channel = S.channel === 'nightly' ? 'nightly' : 'stable';
     const info = await invoke('check_update', { channel });
-    if (!info) { if (manual) toast('Du hast die neueste Version'); return; }
+    if (!info) {
+      if (manual) toast(channel === 'nightly' ? 'Du hast die neueste Nightly-Version' : (/Android/i.test(navigator.userAgent) ? 'Keine Stable-Version fÃ¼r Android â€“ bitte Nightly wÃ¤hlen' : 'Du hast die neueste Version'));
+      return;
+    }
     sheet(
       h('h2', {}, `Update ${info.version} verfügbar`),
       h('p', { className: 'mut' }, channel === 'nightly' ? 'Nightly-Kanal · neueste Builds, können instabil sein.' : 'Stable-Kanal · getestete Version, empfohlen.'),
