@@ -2,6 +2,13 @@
 (() => {
   if (!/Android/i.test(navigator.userAgent)) return;
 
+  // Kein Browser-Gefâ”œâ•hl: keine Langdruck-Menâ”œÃ±s, kein Doppeltipp-Zoom.
+  document.addEventListener('contextmenu', e => {
+    if (!/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) e.preventDefault();
+  }, { passive: false });
+  document.addEventListener('dblclick', e => e.preventDefault(), { passive: false });
+  document.addEventListener('gesturestart', e => e.preventDefault(), { passive: false });
+
   const MAIN = [
     ['home', '⌂', 'Start'],
     ['grades', '★', 'Noten'],

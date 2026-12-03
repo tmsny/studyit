@@ -133,7 +133,7 @@
   }
   const dayLabel = ds => { const n = dayDiff(ds); return n === 0 ? 'Heute' : n === 1 ? 'Morgen' : fmtDay(new Date(ds + 'T12:00')); };
   // ---------- Lernkalender: Tag antippen = Lernzeit festlegen ----------
-  let sel = iso(new Date());
+  let sel = iso(new Date()), calWeek = 0;
   const same = (a, b) => !!a && !!b && a.from === b.from && a.to === b.to;
   const timeInputs = (t, commit) => h('div', { className: 'lp-times' },
     h('input', { type: 'time', value: t.from, onchange: e => { if (e.target.value) { t.from = e.target.value; commit(); } } }), h('span', { className: 'mut' }, '–'),
@@ -163,19 +163,38 @@
     for (const it of upcoming(plan.items)) (byDay[it.date] ||= []).push(it);
     for (const e of exams) (examDays[e.date] ||= []).push(e);
     if (sel < todayS) sel = todayS;
-    const grid = h('div', { className: 'lp-grid' }, DOW.map(d => h('div', { className: 'lp-wd' }, d)));
-    for (let w = 0; w < 4; w++) {
-      const a = new Date(m0); a.setDate(a.getDate() + 7 * w); const b = new Date(a); b.setDate(b.getDate() + 6);
-      const f = d => d.toLocaleDateString('de-DE', { day: 'numeric', month: 'short' });
-      grid.append(h('div', { className: 'lp-wk' }, `${f(a)} – ${f(b)}`));
-      for (let i = 0; i < 7; i++) {
-        const d = new Date(a); d.setDate(d.getDate() + i); const ds = iso(d), n = (byDay[ds] || []).length, ex = examDays[ds];
-        const cls = ['lp-cell', ds < todayS && 'past', ds === todayS && 'today', ds === sel && 'sel', windowFor(ds) && 'on', ex && 'exam'].filter(Boolean).join(' ');
-        grid.append(h('button', { className: cls, onclick: () => { sel = ds; refresh(); } }, h('span', { className: 'n' }, String(d.getDate())), h('span', { className: 'm' }, ex ? '⚠ ' + ex[0].code : n ? '●'.repeat(Math.min(n, 4)) : windowFor(ds) ? '○' : '')));
+    const f = d => d.toLocaleDateString('de-DE', { day: 'numeric', month: 'short' });
+    const cell = ds => {
+      const d = new Date(ds + 'T12:00'), n = (byDay[ds] || []).length, ex = examDays[ds];
+      const cls = ['lp-cell', ds < todayS && 'past', ds === todayS && 'today', ds === sel && 'sel', windowFor(ds) && 'on', ex && 'exam'].filter(Boolean).join(' ');
+      return h('button', { className: cls, onclick: () => { sel = ds; refresh(); } },
+        h('span', { className: 'n' }, String(d.getDate())),
+        h('span', { className: 'm' }, ex ? '⚠ ' + ex[0].code : n ? '●'.repeat(Math.min(n, 4)) : windowFor(ds) ? '○' : ''));
+    };
+    const mobile = innerWidth < 700;
+    let grid, weekbar = null;
+    if (mobile) {
+      const a = new Date(m0); a.setDate(a.getDate() + 7 * calWeek); const b = new Date(a); b.setDate(b.getDate() + 6);
+      const cells = [];
+      for (let i = 0; i < 7; i++) { const d = new Date(a); d.setDate(d.getDate() + i); cells.push(cell(iso(d))); }
+      grid = h('div', { className: 'lp-grid' }, DOW.map(d => h('div', { className: 'lp-wd' }, d)), ...cells);
+      const goWeek = n => { calWeek = Math.max(0, calWeek + n); const w = new Date(m0); w.setDate(w.getDate() + 7 * calWeek); const old = new Date(sel + 'T12:00'); w.setDate(w.getDate() + ((old.getDay() + 6) % 7)); sel = iso(w); refresh(); };
+      weekbar = h('div', { className: 'lp-weekbar' },
+        h('button', { className: 'lp-nav', onclick: () => goWeek(-1) }, '‹'),
+        h('span', {}, `${f(a)} – ${f(b)}`),
+        h('button', { className: 'lp-nav', onclick: () => goWeek(1) }, '›'),
+        h('button', { className: 'lp-today', onclick: () => { calWeek = 0; sel = todayS; refresh(); } }, 'Heute'));
+    } else {
+      grid = h('div', { className: 'lp-grid' }, DOW.map(d => h('div', { className: 'lp-wd' }, d)));
+      for (let w = 0; w < 4; w++) {
+        const a = new Date(m0); a.setDate(a.getDate() + 7 * w); const b = new Date(a); b.setDate(b.getDate() + 6);
+        grid.append(h('div', { className: 'lp-wk' }, `${f(a)} – ${f(b)}`));
+        for (let i = 0; i < 7; i++) { const d = new Date(a); d.setDate(d.getDate() + i); grid.append(cell(iso(d))); }
       }
     }
     const total = upcoming(plan.items).length;
     return det('cal', true, [h('div', {}, h('h2', {}, 'Kalender'), h('span', { className: 'mut' }, total ? `${total} Einheit(en) geplant` : 'Tippe einen Tag zum Einplanen'))],
+      weekbar,
       grid, h('div', { className: 'mut lp-legend' }, '○ Lernzeit · ● Einheit · ⚠ Prüfung'),
       h('div', { className: 'row', style: 'margin:12px 0' }, h('span', { className: 'mut' }, 'Länge einer Einheit'), h('div', { className: 'seg' }, [30, 45, 60].map(m => h('button', { className: LP.unit === m ? 'on' : '', onclick: () => { LP.unit = m; persist(); refresh(); } }, m + ' min')))),
       dayPanel(sel, byDay, examDays));

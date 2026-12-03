@@ -34,15 +34,25 @@ details.lp-d>summary h2{margin:0}
 .lp-unit-del:active{background:var(--s2)}
 .lp-hidden{margin-top:10px}
 .lp-hidden summary{cursor:pointer;font-weight:600;color:var(--mut)}
-/* Mobile: kompakter Kalender, saubere Touch-Ziele */
-@media(max-width:560px){
-  .lp-grid{gap:3px}
+.lp-weekbar{display:flex;align-items:center;gap:6px;margin:10px 0 8px}
+.lp-weekbar span{flex:1;text-align:center;font-weight:700;font-size:.9rem}
+.lp-nav{border:0;background:var(--s2);color:var(--fg);width:38px;height:38px;border-radius:9999px;font-size:1.1rem;cursor:pointer;line-height:1}
+.lp-nav:active{background:var(--pc)}
+.lp-today{border:0;background:none;color:var(--p);font:inherit;font-weight:700;font-size:.78rem;padding:6px 8px;border-radius:9999px;cursor:pointer}
+.lp-today:active{background:var(--s2)}
+/* Mobile: aufgeräumte Wochenansicht, native Touch-Ziele */
+@media(max-width:700px){
+  .lp-grid{gap:4px}
   .lp-wd{font-size:.65rem}
-  .lp-wk{font-size:.66rem;margin-top:4px}
-  .lp-cell{min-height:50px;border-radius:13px;padding:5px 1px;gap:2px}
-  .lp-cell .n{font-size:.84rem}
-  .lp-cell .m{font-size:.5rem;letter-spacing:0}
-  .lp-panel{padding:12px;border-radius:20px 20px 20px 8px}
+  .lp-cell{min-height:54px;border-radius:16px;background:transparent;box-shadow:inset 0 0 0 1px var(--ln);padding:5px 1px;gap:2px}
+  .lp-cell.on{background:var(--s2);box-shadow:none}
+  .lp-cell.today{background:var(--p);color:var(--onp);box-shadow:none}
+  .lp-cell.today .n{background:none;padding:0}
+  .lp-cell.exam{background:var(--tc);color:var(--ot);box-shadow:none}
+  .lp-cell.sel{outline:2px solid var(--fg);outline-offset:1px}
+  .lp-cell .n{font-size:1rem}
+  .lp-cell .m{font-size:.56rem;letter-spacing:0}
+  .lp-panel{padding:14px;border-radius:22px 22px 22px 10px}
   .lp-panel h2{font-size:1rem}
   .lp-times{gap:4px}
   .lp-times input{padding:6px 8px;font-size:.82rem}
