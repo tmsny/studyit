@@ -52,7 +52,8 @@ function renderCalendar({ week, events, mode, day, filter, onPick }) {
       b.style.top = Math.max(0, (e.start - lo) * CAL.ppm) + 'px'; b.style.height = Math.max(26, (e.end - e.start) * CAL.ppm - 3) + 'px';
       const top = document.createElement('b'); top.textContent = e.code;
       const bad = document.createElement('span'); bad.className = 'bd'; bad.textContent = (e.exams.length ? ' ⚠' : '') + (e.hw.length ? ' 📝' : '') + (e.sub ? ' ↔' : ''); top.append(bad);
-      b.append(top, document.createElement('br'), `${e.period}.${e.room ? ' · ' + e.room : ''}`);
+      const room = e.room && e.room.length <= 10 ? ' · ' + e.room : '';
+      b.append(top, document.createElement('br'), `${e.period}.${room}`);
       if (mode === 'day') b.append(document.createElement('br'), e.title);
       b.onclick = () => onPick(e); col.append(b);
     }

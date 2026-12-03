@@ -3,13 +3,15 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   apk:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: nightly
 
       - uses: actions/setup-java@v4
         with:
@@ -45,27 +47,68 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-${{ runner.os }}-v1
+          key: gradle-${{ runner.os }}-v2
 
       - name: Install Tauri CLI for Android Gradle
         working-directory: src-tauri
         run: npm ci --no-audit --no-fund
 
+      - name: Set version from nightly
+        run: |
+          V=$(curl -fsSL https://github.com/tmsny/studyit/releases/download/nightly/latest.json | python3 -c "import sys,json;print(json.load(sys.stdin)['version'])")
+          echo "Nightly version: $V"
+          python3 - "$V" <<'PY'
+          import json,re,sys
+          v=sys.argv[1]
+          c='src-tauri/tauri.conf.json'; d=json.load(open(c)); d['version']=v; json.dump(d,open(c,'w'),indent=2)
+          t='src-tauri/Cargo.toml'; s=open(t).read(); s=re.sub(r'(?m)^version = "[^"]+"', f'version = "{v}"', s, count=1); open(t,'w').write(s)
+          PY
+
       - name: Init Android project
         run: npx --yes @tauri-apps/cli@2 android init --ci --skip-targets-install
 
-      - name: Configure Android release signing
+      - name: Configure Android signing
+        env:
+          ANDROID_KEY_BASE64: ${{ secrets.ANDROID_KEY_BASE64 }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
+          echo "$ANDROID_KEY_BASE64" | base64 -d > "$RUNNER_TEMP/studyit.jks"
+          cd src-tauri/gen/android
+          {
+            echo "keyAlias=$ANDROID_KEY_ALIAS"
+            echo "password=$ANDROID_KEY_PASSWORD"
+            echo "storeFile=$RUNNER_TEMP/studyit.jks"
+          } > keystore.properties
+          cd ../../..
           python3 - <<'PY'
           import re
-          p = 'src-tauri/gen/android/app/build.gradle.kts'
-          s = open(p).read()
-          line = 'signingConfig = signingConfigs.getByName("debug")'
-          if line not in s:
-              s2 = re.sub(r'(getByName\("release"\)\s*\{)', r'\1\n            ' + line, s, count=1)
-              if s2 == s:
-                  raise SystemExit('release buildType not found in ' + p)
-              open(p, 'w').write(s2)
+          p='src-tauri/gen/android/app/build.gradle.kts'
+          s=open(p).read()
+          if 'import java.io.FileInputStream' not in s:
+              s='import java.io.FileInputStream\n'+s
+          if 'create("release")' not in s:
+              block='''signingConfigs {
+    create("release") {
+        val keystorePropertiesFile = rootProject.file("keystore.properties")
+        val keystoreProperties = java.util.Properties()
+        if (keystorePropertiesFile.exists()) {
+            keystoreProperties.load(FileInputStream(keystorePropertiesFile))
+        }
+        keyAlias = keystoreProperties["keyAlias"] as String
+        keyPassword = keystoreProperties["password"] as String
+        storeFile = file(keystoreProperties["storeFile"] as String)
+        storePassword = keystoreProperties["password"] as String
+    }
+}
+'''
+              if 'buildTypes {' not in s: raise SystemExit('buildTypes not found')
+              s=s.replace('buildTypes {', block+'buildTypes {',1)
+          if 'signingConfig = signingConfigs.getByName("release")' not in s:
+              s2=re.sub(r'(getByName\("release"\)\s*\{)', r'\1\n            signingConfig = signingConfigs.getByName("release")', s, count=1)
+              if s2==s: raise SystemExit('release buildType not found')
+              s=s2
+          open(p,'w').write(s)
           print('release signing configured')
           PY
           MANIFEST=src-tauri/gen/android/app/src/main/AndroidManifest.xml
@@ -83,13 +126,44 @@ jobs:
             echo "Build-Versuch $i fehlgeschlagen – neuer Versuch in 30s..."
             sleep 30
           done
-          echo "Release fehlgeschlagen, baue Debug arm64..."
-          npx --yes @tauri-apps/cli@2 android build --apk --debug --target aarch64
+          exit 1
 
-      - name: List APK
-        run: find src-tauri/gen/android/app/build/outputs -name "*.apk" -print
+      - name: Sign APK for updater
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          APK=$(find src-tauri/gen/android/app/build/outputs -name '*.apk' | head -1)
+          npx --yes @tauri-apps/cli@2 signer sign "$APK"
+          ls -lh "$APK" "$APK.sig"
 
-      - uses: actions/upload-artifact@v4
+      - name: Publish Android to nightly
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          APK=$(find src-tauri/gen/android/app/build/outputs -name '*.apk' | head -1)
+          V=$(python3 -c "import json;print(json.load(open('src-tauri/tauri.conf.json'))['version'])")
+          NAME="StudyIt_${V}_android-arm64.apk"
+          cp "$APK" "/tmp/$NAME"
+          cp "$APK.sig" "/tmp/$NAME.sig"
+          gh release view nightly >/dev/null 2>&1 || gh release create nightly --title "StudyIt Nightly" --prerelease --notes "Nightly"
+          gh release upload nightly "/tmp/$NAME" "/tmp/$NAME.sig" --clobber
+          rm -rf /tmp/latest && mkdir -p /tmp/latest
+          gh release download nightly -p latest.json -D /tmp/latest || true
+          python3 - <<PY
+          import json,os
+          p='/tmp/latest/latest.json'
+          d=json.load(open(p)) if os.path.exists(p) else {"version":"$V","platforms":{}}
+          sig=open('/tmp/$NAME.sig').read().strip()
+          entry={"signature":sig,"url":"https://github.com/tmsny/studyit/releases/download/nightly/$NAME"}
+          d.setdefault('platforms',{})['android-aarch64']=entry
+          d['platforms']['android']=entry
+          json.dump(d,open(p,'w'))
+          PY
+          gh release upload nightly /tmp/latest/latest.json --clobber
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
         with:
           name: studyit-apk
           path: src-tauri/gen/android/app/build/outputs/**/*.apk*

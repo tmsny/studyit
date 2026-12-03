@@ -32,7 +32,10 @@ function extractReadableText(raw, depth = 0) {
   }
   return '';
 }
-const txt = v => extractReadableText(v).replace(/\s+/g, ' ').trim();
+const txt = v => {
+  const s = extractReadableText(v).replace(/\s+/g, ' ').trim();
+  return s === 'null' || s === 'undefined' ? '' : s;
+};
 const ABBR = { mathematik: 'MATH', informatik: 'INF', italienisch: 'ITA', deutsch: 'DEU', englisch: 'ENG', geschichte: 'GES', geografie: 'GEO', geographie: 'GEO', physik: 'PHY', chemie: 'CHE', biologie: 'BIO', religion: 'REL', sport: 'SPO', bewegung: 'BEW', latein: 'LAT', französisch: 'FRA', philosophie: 'PHI', kunst: 'KUN', musik: 'MUS', wirtschaft: 'WIR', recht: 'REC' };
 function abbr(name) {
   const n = txt(name).trim(); if (!n) return '?';
