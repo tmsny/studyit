@@ -39,11 +39,25 @@ jobs:
           echo "NDK_HOME=$ANDROID_SDK_ROOT/ndk/27.0.12077973" >> $GITHUB_ENV
           echo "ANDROID_HOME=$ANDROID_SDK_ROOT" >> $GITHUB_ENV
 
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-v1
+
       - name: Init Android project
         run: npx --yes @tauri-apps/cli@2 android init --ci --skip-targets-install
 
       - name: Build debug APK
-        run: npx --yes @tauri-apps/cli@2 android build --apk --debug
+        run: |
+          for i in 1 2 3; do
+            npx --yes @tauri-apps/cli@2 android build --apk --debug && exit 0
+            echo "Build-Versuch $i fehlgeschlagen – neuer Versuch in 30s..."
+            sleep 30
+          done
+          exit 1
 
       - name: List APK
         run: find src-tauri/gen/android/app/build/outputs -name "*.apk" -print
