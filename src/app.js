@@ -27,15 +27,18 @@ $('login').onsubmit = async e => {
     S.school = $('school').value; saveS(); $('pass').value = ''; status('Angemeldet'); start();
   } catch (x) { $('err').textContent = txt(x); status('Login fehlgeschlagen'); }
 };
-const NAV = [['home', '⌂', 'Start'], ['grades', '★', 'Noten'], ['cal', '▦', 'Kalender'], ['hw', '✓', 'Aufgaben'], ['msg', '✉', 'Post'], ['abs', '⚑', 'Absenzen'], ['set', '⚙', 'Optionen']];
-let view = 'home', week = monday(new Date()), calMode = innerWidth < 700 ? 'day' : 'week', calDay = iso(new Date()), calFilter = 'all', hwFuture = true, syncT, refT, lastUnread = null, selMsg = null, seq = 0;
+const NAV = [['home', picon('home'), 'Start'], ['grades', picon('grades'), 'Noten'], ['cal', picon('cal'), 'Kalender'], ['hw', picon('hw'), 'Aufgaben'], ['msg', picon('msg'), 'Post'], ['abs', picon('abs'), 'Absenzen'], ['set', picon('set'), 'Optionen']];
+let view = 'home', week = monday(new Date()), calMode = 'week', calDay = iso(new Date()), calFilter = 'all', hwFuture = true, syncT, refT, lastUnread = null, selMsg = null, seq = 0;
 let gSort = 'avg', semester = null, msgQ = '', msgF = 'all';
 let updChecked = false;
 async function checkUpdate(manual) {
   try {
     const channel = S.channel === 'nightly' ? 'nightly' : 'stable';
     const info = await invoke('check_update', { channel });
-    if (!info) { if (manual) toast('Du hast die neueste Version'); return; }
+    if (!info) {
+      if (manual) toast(channel === 'nightly' ? 'Du hast die neueste Nightly-Version' : (/Android/i.test(navigator.userAgent) ? 'Keine Stable-Version fÃ¼r Android â€“ bitte Nightly wÃ¤hlen' : 'Du hast die neueste Version'));
+      return;
+    }
     sheet(
       h('h2', {}, `Update ${info.version} verfügbar`),
       h('p', { className: 'mut' }, channel === 'nightly' ? 'Nightly-Kanal · neueste Builds, können instabil sein.' : 'Stable-Kanal · getestete Version, empfohlen.'),
@@ -369,6 +372,7 @@ V.set = {
     const sel = (k, opts) => h('select', { onchange: e => { S[k] = +e.target.value; saveS(); setupSync(); } }, opts.map(([v, l]) => h('option', { value: v, selected: S[k] === v }, l)));
     const fSub = h('input', { placeholder: 'Fach (z. B. Wirtschaft)' }), fCode = h('input', { placeholder: 'Kürzel', maxLength: 6 });
     const verEl = h('span', { className: 'mut' }, 'Version …'); invoke('app_version').then(v => { verEl.textContent = 'Version ' + v; }).catch(() => { verEl.textContent = 'Version unbekannt'; });
+    const android = /Android/i.test(navigator.userAgent);
     return [T('Optionen'),
       h('div', { className: 'card' }, h('h2', {}, 'Design'), h('div', { className: 'wrap' }, Object.entries(THEMES).map(([k, [n, c]]) => h('button', { className: 'sw' + (S.theme === k ? ' on' : ''), title: n, style: `background:${c}`, onclick: () => { S.theme = k; saveS(); go('set'); } }))), h('div', { className: 'row', style: 'margin-top:12px' }, h('span', {}, 'Dunkler Modus'), h('input', { type: 'checkbox', checked: S.mode === 'dark', onchange: e => { S.mode = e.target.checked ? 'dark' : 'light'; saveS(); } }))),
       h('div', { className: 'card' }, h('h2', {}, 'Noten'), field('Rot-Grenze (Schnitt darunter = rot)', num('red', '0.05')), field('Plus-Wert (+)', num('plus', '0.05')), field('Minus-Wert (−)', num('minus', '0.05')), field('Rundung', h('select', { onchange: e => { S.round = e.target.value; saveS(); } }, [['none', 'keine'], ['half', 'auf 0,5'], ['int', 'ganze Note']].map(([v, l]) => h('option', { value: v, selected: S.round === v }, l))))),
@@ -377,8 +381,8 @@ V.set = {
         fSub, fCode, h('button', { className: 'btn tonal', style: 'margin-top:8px', onclick: () => { const k = fSub.value.trim().toLowerCase(), c = fCode.value.trim().toUpperCase(); if (!k || !c) return; (S.abbr ||= {})[k] = c; saveS(); go('set'); } }, 'Kürzel speichern')),
       h('div', { className: 'card' }, h('h2', {}, 'Account & Sync'), h('p', { className: 'mut' }, `Schule: ${S.school}.digitalesregister.it`),
         field('Auto-Aktualisierung der Ansicht', sel('refresh', [[0, 'Aus'], [5, 'alle 5 Min'], [15, 'alle 15 Min'], [30, 'alle 30 Min']])), field('Benachrichtigungen prüfen', sel('sync', [[0, 'Aus'], [5, 'alle 5 Min'], [15, 'alle 15 Min'], [30, 'alle 30 Min']])),
-        h('button', { className: 'btn tonal', style: 'margin-top:12px;width:100%', onclick: async () => { await invoke('logout'); $('shell').hidden = true; $('login').hidden = false; } }, 'Abmelden & gespeicherte Logindaten löschen'),
-        h('p', { className: 'mut' }, 'Gespeicherte Logindaten liegen verschlüsselt im Windows-Tresor; das Passwort sieht nur das Rust-Backend.'),
+        h('button', { className: 'btn tonal', style: 'margin-top:12px;width:100%', onclick: async () => { await invoke('logout'); $('shell').hidden = true; $('login').hidden = false; } }, android ? 'Abmelden' : 'Abmelden & gespeicherte Logindaten löschen'),
+        h('p', { className: 'mut' }, android ? 'Gespeicherte Logindaten werden auf diesem Gerät nicht im Systemtresor abgelegt.' : 'Gespeicherte Logindaten liegen verschlüsselt im Windows-Tresor; das Passwort sieht nur das Rust-Backend.'),
         h('button', { className: 'btn ghost', style: 'margin-top:8px;width:100%', onclick: () => { Object.keys(localStorage).filter(k => k.startsWith('si.c.')).forEach(k => localStorage.removeItem(k)); toast('Zwischenspeicher geleert'); } }, 'Zwischenspeicher leeren')),
       h('div', { className: 'card' }, h('h2', {}, 'Gefahrenzone'), h('button', { className: 'btn danger', style: 'width:100%', onclick: () => sheet(h('h2', {}, 'Alles löschen?'), h('p', {}, 'Löscht Login, Zwischenspeicher, Einstellungen und alle lokalen App-Daten unwiderruflich.'), h('button', { className: 'btn danger', style: 'width:100%', onclick: wipeAll }, 'Ja, alles löschen')) }, 'Alles von der App löschen')),
       h('div', { className: 'card' },
@@ -407,6 +411,8 @@ async function wipeAll() {
 $('login').hidden = false;
 $('btn-bell').onclick = openBell;
 $('btn-changelog').onclick = showChangelog;
+$('btn-changelog').prepend(picon('news', 20));
+$('btn-bell').prepend(picon('bell', 20));
 bellRender();
 (async () => {
   try {

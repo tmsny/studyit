@@ -1,5 +1,10 @@
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.45 system-ui,"Segoe UI",Roboto,sans-serif;transition:background .3s var(--ease)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;scrollbar-width:none}
+*::-webkit-scrollbar{display:none;width:0;height:0}
+html,body{overscroll-behavior:none;touch-action:pan-y}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.45 system-ui,"Segoe UI",Roboto,sans-serif;transition:background .3s var(--ease);-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+input,textarea,select{-webkit-user-select:text;user-select:text;touch-action:auto}
+button,.pill,.lp-cell{touch-action:manipulation}
+.cal{touch-action:pan-x pan-y}
 h1.display{font-size:clamp(2rem,4vw,3rem);font-weight:800;letter-spacing:-.03em;line-height:1.05;margin:8px 0 16px}
 h2{font-size:1.05rem;font-weight:700;margin:0 0 8px}.mut{color:var(--mut);font-size:.85rem}.big{font-size:2.2rem;font-weight:800;letter-spacing:-.03em}
 #shell{min-height:100vh;display:grid}#main{padding:calc(env(safe-area-inset-top) + 66px) 16px calc(110px + env(safe-area-inset-bottom));max-width:1100px;width:100%;margin:auto}

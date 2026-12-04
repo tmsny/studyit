@@ -3,6 +3,6 @@
   "identifier": "desktop",
   "description": "Desktop-Rechte für Updater, Prozess und Benachrichtigungen",
   "windows": ["main"],
-  "platforms": ["windows", "linux", "macOS"],
+  "platforms": ["windows", "linux", "macOS", "android"],
   "permissions": ["updater:default", "process:allow-restart", "notification:default"]
 }

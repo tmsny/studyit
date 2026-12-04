@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="de" data-theme="ocean" data-mode="dark"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>StudyIt</title>
 <link rel="stylesheet" href="theme.css"><link rel="stylesheet" href="components.css"><link rel="stylesheet" href="calendar.css"><link rel="stylesheet" href="lernplan.css"></head>
 <body>
@@ -10,15 +10,15 @@
   <input id="user" placeholder="Benutzername" autocomplete="username" required>
   <input id="pass" type="password" placeholder="Passwort" autocomplete="current-password" required>
   <input id="tfa" placeholder="2FA-Code (optional)" inputmode="numeric">
-  <label id="remwrap" class="mut" hidden style="display:flex;gap:10px;align-items:center;margin-top:10px"><input type="checkbox" id="remember"> Angemeldet bleiben (verschlüsselt im Windows-Tresor)</label>
+  <label id="remwrap" class="mut" hidden style="display:flex;gap:10px;align-items:center;margin-top:10px"><input type="checkbox" id="remember"> Angemeldet bleiben (sicherer Speicher)</label>
   <button class="btn" style="width:100%;margin-top:10px">Anmelden</button><p id="err" class="err"></p>
 </form>
 <div id="shell" hidden>
   <div id="topbar"><span class="brand">StudyIt <span class="beta">Beta</span></span><div class="top-actions">
-    <button id="btn-changelog" class="top-btn" title="Was ist neu" aria-label="Changelog">📣</button>
-    <button id="btn-bell" class="top-btn" title="Benachrichtigungen" aria-label="Benachrichtigungen">🔔<span id="bell-badge" hidden></span></button>
+    <button id="btn-changelog" class="top-btn" title="Was ist neu" aria-label="Changelog"></button>
+    <button id="btn-bell" class="top-btn" title="Benachrichtigungen" aria-label="Benachrichtigungen"><span id="bell-badge" hidden></span></button>
   </div></div>
   <nav id="nav"></nav><main id="main"></main></div>
 <dialog id="sheet"></dialog><div id="toast"></div><div id="status"></div>
-<script src="theme.js"></script><script src="parser.js"></script><script src="calendar.js"></script><script src="app.js"></script><script src="lernplan.js"></script><script src="mobile.js"></script>
+<script src="theme.js"></script><script src="parser.js"></script><script src="calendar.js"></script><script src="icons.js"></script><script src="app.js"></script><script src="lernplan.js"></script><script src="mobile.js"></script>
 </body></html>
