@@ -19,16 +19,16 @@ const fmtDay = d => d.toLocaleDateString('de-DE', { weekday: 'short', day: 'nume
 // ---------- Login ----------
 $('school').value = S.school;
 const hasCache = () => Object.keys(localStorage).some(k => k.startsWith('si.c.'));
-if (hasCache()) $('login').append(h('button', { type: 'button', className: 'btn tonal', style: 'width:100%;margin-top:8px', onclick: () => start() }, 'Zwischengespeicherte Daten ansehen'));
+if (hasCache()) $('login').append(h('button', { type: 'button', className: 'btn tonal', style: 'width:100%;margin-top:8px', onclick: () => { offlineMode = true; start(); } }, 'Zwischengespeicherte Daten ansehen'));
 $('login').onsubmit = async e => {
   e.preventDefault(); $('err').textContent = ''; status('Authentifiziere …', true);
   try {
     await invoke('login', { school: $('school').value, user: $('user').value, pass: $('pass').value, tfa: $('tfa').value, remember: $('remember').checked });
-    S.school = $('school').value; saveS(); $('pass').value = ''; status('Angemeldet'); start();
+    S.school = $('school').value; saveS(); $('pass').value = ''; status('Angemeldet'); offlineMode = false; start();
   } catch (x) { $('err').textContent = txt(x); status('Login fehlgeschlagen'); }
 };
 const NAV = [['home', picon('home'), 'Start'], ['grades', picon('grades'), 'Noten'], ['cal', picon('cal'), 'Kalender'], ['hw', picon('hw'), 'Aufgaben'], ['msg', picon('msg'), 'Post'], ['abs', picon('abs'), 'Absenzen'], ['set', picon('set'), 'Optionen']];
-let view = 'home', week = monday(new Date()), calMode = 'week', calDay = iso(new Date()), calFilter = 'all', hwFuture = true, syncT, refT, lastUnread = null, selMsg = null, seq = 0;
+let view = 'home', week = monday(new Date()), calMode = 'week', calDay = iso(new Date()), calFilter = 'all', hwFuture = true, syncT, refT, lastUnread = null, selMsg = null, seq = 0, offlineMode = false;
 let gSort = 'avg', semester = null, msgQ = '', msgF = 'all';
 let updChecked = false;
 async function checkUpdate(manual) {
@@ -182,8 +182,9 @@ async function go(v) {
   const data = {}; let ok = 0, err = '';
   res.forEach((r, i) => { if (r.status === 'fulfilled') { data[names[i]] = r.value; ok++; } else { err = txt(r.reason); data[names[i]] = cached?.[names[i]]; } });
   if (!ok) {
-    if (err.includes('UNAUTHORIZED')) { $('shell').hidden = true; $('login').hidden = false; $('err').textContent = 'Sitzung abgelaufen – bitte neu anmelden'; return status('Abgemeldet'); }
+    if (err.includes('UNAUTHORIZED') && !offlineMode) { $('shell').hidden = true; $('login').hidden = false; $('err').textContent = 'Sitzung abgelaufen – bitte neu anmelden'; return status('Abgemeldet'); }
     if (cached) return status('Offline – zeige Zwischenspeicher');
+    if (offlineMode) err = 'Offline – dafür liegen noch keine gespeicherten Daten vor.';
     paint([T(def.title), h('div', { className: 'card err' }, err, h('div', {}, h('button', { className: 'btn', style: 'margin-top:10px', onclick: () => go(v) }, 'Erneut versuchen')))]); return status('Fehler');
   }
   ingestData(data);
@@ -419,5 +420,8 @@ bellRender();
     if (await invoke('vault_available')) $('remwrap').hidden = false;
     if (await invoke('whoami')) return start();
     if (await invoke('has_saved')) { status('Melde an …', true); await invoke('auto_login'); status('Angemeldet'); start(); }
-  } catch (e) { status('Auto-Login fehlgeschlagen'); $('err').textContent = txt(e); }
+  } catch (e) {
+    if (hasCache() && (!navigator.onLine || /error sending request|dns|connect|timed out|network/i.test(txt(e)))) { offlineMode = true; status('Offline – zeige Zwischenspeicher'); return start(); }
+    status('Auto-Login fehlgeschlagen'); $('err').textContent = txt(e);
+  }
 })();
