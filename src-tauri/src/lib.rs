@@ -8,6 +8,7 @@ use tauri::{Manager, State};
 const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36 StudyIt";
 
 // Update-Kanäle: stable = letztes reguläres Release, nightly = fester "nightly"-Tag.
+#[cfg(any(target_os = "macos", windows, target_os = "linux"))]
 mod updates {
     use serde::Serialize;
     use std::sync::Mutex;
@@ -250,16 +251,22 @@ pub fn run() {
     tauri::Builder::default()
         .manage(App { client: Mutex::new(new_client()), school: Mutex::new(String::new()), uid: Mutex::new(None), creds: Mutex::new(None), relogin: AsyncMutex::new(()) })
         .setup(|app| {
-            app.handle().plugin(tauri_plugin_updater::Builder::new().build())?;
-            app.handle().plugin(tauri_plugin_process::init())?;
-            app.handle().plugin(tauri_plugin_notification::init())?;
-            app.manage(updates::Pending(Mutex::new(None)));
+            #[cfg(any(target_os = "macos", windows, target_os = "linux"))]
+            {
+                app.handle().plugin(tauri_plugin_updater::Builder::new().build())?;
+                app.handle().plugin(tauri_plugin_process::init())?;
+                app.handle().plugin(tauri_plugin_notification::init())?;
+                app.manage(updates::Pending(Mutex::new(None)));
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![login, logout, whoami, vault_available, has_saved, auto_login, app_version, wipe, grades, download_attachment, dashboard, calendar, save_reminder, toggle_reminder,
             delete_reminder, messages, mark_message_read, reply_message, archive_message, absences, absence_future,
             remove_absence_future, absence_reason, unread,
-            updates::check_update, updates::install_update])
+            #[cfg(any(target_os = "macos", windows, target_os = "linux"))]
+            updates::check_update,
+            #[cfg(any(target_os = "macos", windows, target_os = "linux"))]
+            updates::install_update])
         .run(tauri::generate_context!())
         .expect("Fehler beim Start");
 }
