@@ -1,8 +1,8 @@
-// Firebase-Web-Konfiguration – EINMAL vom Entwickler ausfüllen (Firebase-Konsole → Projekteinstellungen → Deine Apps → Web-App).
-// Diese Werte sind kein Geheimnis. Die Sicherheit kommt aus Firebase Authentication + den Firestore-Regeln (firebase/firestore.rules).
+// Firebase-Web-Konfiguration (Projekt "NewColor - Main").
+// Diese Werte sind kein Geheimnis; die Sicherheit kommt aus Firebase Auth + Firestore-Regeln.
 window.STUDYIT_FIREBASE = {
-  apiKey: 'DEIN_API_KEY',
-  authDomain: 'DEIN_PROJEKT.firebaseapp.com',
-  projectId: 'DEIN_PROJEKT',
-  appId: 'DEINE_APP_ID'
+  apiKey: 'AIzaSyDi0RB0fbofreQ9jmmr_mjbn8lNZ3DKHv4',
+  authDomain: 'newcolor---main.firebaseapp.com',
+  projectId: 'newcolor---main',
+  appId: '1:859721052007:web:0985cf91596b54ed8289c2'
 };
