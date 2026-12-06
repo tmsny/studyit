@@ -1,49 +1,19 @@
-// Cloud-Sync (Ende-zu-Ende verschlüsselt) + Offline-Anzeige. Hängt sich in app.js/lernplan.js ein.
+// Cloud-Sync über Firebase (Anmeldung + Firestore mit Offline-Speicher) + Offline-Anzeige. Hängt sich in app.js/lernplan.js ein.
 // Synchronisiert nur eigene Daten (Einstellungen, Hausaufgaben-Häkchen, Lernplan) – NIE Register-Zugangsdaten, Session oder Register-Daten.
-// Sicherheit: Name + Passwort -> PBKDF2 (600k) -> HKDF -> AES-256-GCM-Schlüssel, ID-HMAC-Schlüssel und Zugangstoken.
-// Der Basisschlüssel liegt als nicht exportierbarer CryptoKey in IndexedDB; Passwort und Rohschlüssel werden nie gespeichert.
+// Jeder Nutzer sieht nur seine eigenen Daten (users/{uid}/rec, per Firestore-Regeln). Änderungen offline landen in der Firestore-Warteschlange
+// und gehen raus, sobald wieder Internet da ist; bei Konflikten gewinnt die spätere Änderung (ts), durchgesetzt von den Regeln.
 (() => {
-  const CKEY = 'si.sync', enc = new TextEncoder(), dec = new TextDecoder();
-  const st = Object.assign({ cfg: {}, db: { recs: {}, rev: 0, hlc: 0 } }, ls(CKEY, {}));
-  st.cfg = st.cfg || {}; st.db = st.db || { recs: {}, rev: 0, hlc: 0 };
+  const CKEY = 'si.sync', FB = window.studyitFirebase, CFG = window.STUDYIT_FIREBASE || {};
+  const st = Object.assign({ dev: '', uid: '', last: 0, db: { recs: {}, hlc: 0 } }, ls(CKEY, {}));
+  st.db = st.db || { recs: {}, hlc: 0 };
+  const rnd = n => [...crypto.getRandomValues(new Uint8Array(n))].map(b => b.toString(16).padStart(2, '0')).join('');
+  if (!st.dev) st.dev = rnd(6);
   const persist = () => save(CKEY, st);
-  let K = null, busy = false, timer = null, state = 'idle', lastErr = '';
-
-  // ---------- Hilfen ----------
-  const b64 = buf => { const a = new Uint8Array(buf); let s = ''; for (let i = 0; i < a.length; i += 8192) s += String.fromCharCode(...a.subarray(i, i + 8192)); return btoa(s); };
-  const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
-  const b64url = buf => b64(buf).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
-  const rnd = n => hex(crypto.getRandomValues(new Uint8Array(n)));
-  const tick = () => (st.db.hlc = Math.max(st.db.hlc + 1, Date.now()));
-
-  // ---------- Schlüssel (IndexedDB, nicht exportierbar) ----------
-  const idb = () => new Promise((res, rej) => { const r = indexedDB.open('studyit-sync', 1); r.onupgradeneeded = () => r.result.createObjectStore('k'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
-  const kv = async (mode, fn) => { const d = await idb(); return new Promise((res, rej) => { const tx = d.transaction('k', mode), q = fn(tx.objectStore('k')); tx.oncomplete = () => { d.close(); res(q && q.result); }; tx.onerror = () => rej(tx.error); }); };
-  const kget = k => kv('readonly', s => s.get(k)), kset = (k, v) => kv('readwrite', s => s.put(v, k)), kdel = k => kv('readwrite', s => s.delete(k));
-  async function baseKey(name, pass) {
-    const salt = await crypto.subtle.digest('SHA-256', enc.encode('studyit-sync-v1|' + name.trim().toLowerCase()));
-    const pw = await crypto.subtle.importKey('raw', enc.encode(pass), 'PBKDF2', false, ['deriveBits']);
-    const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 600000 }, pw, 256);
-    return crypto.subtle.importKey('raw', bits, 'HKDF', false, ['deriveKey']);
-  }
-  async function subkeys(base) {
-    const p = i => ({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(0), info: enc.encode('studyit/' + i) });
-    const hm = { name: 'HMAC', hash: 'SHA-256', length: 256 };
-    const [aes, mac, auth] = await Promise.all([crypto.subtle.deriveKey(p('enc'), base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']), crypto.subtle.deriveKey(p('id'), base, hm, false, ['sign']), crypto.subtle.deriveKey(p('auth'), base, hm, false, ['sign'])]);
-    return { aes, mac, token: hex(await crypto.subtle.sign('HMAC', auth, enc.encode('studyit-auth-v1'))) };
-  }
-  const hid = async id => b64url(await crypto.subtle.sign('HMAC', K.mac, enc.encode(id)));
-  async function seal(h, obj) { const iv = crypto.getRandomValues(new Uint8Array(12)); const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: enc.encode(h) }, K.aes, enc.encode(JSON.stringify(obj))); return { iv: b64(iv), ct: b64(ct) }; }
-  async function unseal(h, r) { return JSON.parse(dec.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(r.iv), additionalData: enc.encode(h) }, K.aes, unb64(r.ct)))); }
-
-  // ---------- Netzwerk ----------
-  async function req(method, path, body, extra) {
-    const r = await fetch(st.cfg.url.replace(/\/+$/, '') + path, { method, headers: { authorization: 'Bearer ' + K.token, ...(body ? { 'content-type': 'application/json' } : {}), ...(extra || {}) }, body: body ? JSON.stringify(body) : undefined });
-    let j = null; try { j = await r.json(); } catch { }
-    if (!r.ok) { const e = new Error(j?.error || 'HTTP ' + r.status); e.status = r.status; throw e; }
-    return j;
-  }
+  const configured = !!(FB && CFG.apiKey && !/^DEIN_/.test(CFG.apiKey));
+  const devNum = parseInt(st.dev.slice(0, 3), 16) % 1000;
+  const tick = () => (st.db.hlc = Math.max(st.db.hlc + 1, Date.now() * 1000 + devNum));      // eindeutig pro Gerät, nur steigend
+  let user = null, unsub = null, state = 'idle', lastErr = '', writes = 0;
+  const docId = id => 'r' + btoa(unescape(encodeURIComponent(id))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
   // ---------- Lokale Daten <-> Datensätze ----------
   const S_KEYS = ['theme', 'mode', 'target', 'wt', 'red', 'round', 'plus', 'minus'];
@@ -96,143 +66,135 @@
     return 'lp';
   }
 
-  // ---------- Änderungen erkennen / Pull / Push ----------
+  // ---------- Änderungen erkennen / hochladen / empfangen ----------
   function detect() {
+    if (!user) return false;
     const f = flatten(); if (!f) return false;
     const recs = st.db.recs; let ch = false;
-    for (const [id, v] of Object.entries(f)) { const r = recs[id]; if (!r || r.del || JSON.stringify(r.v) !== JSON.stringify(v)) { recs[id] = { v, ts: tick(), dev: st.cfg.dev, dirty: true }; ch = true; } }
-    for (const [id, r] of Object.entries(recs)) if (!(id in f) && !r.del) { recs[id] = { v: null, del: true, ts: tick(), dev: st.cfg.dev, dirty: true }; ch = true; }
+    for (const [id, v] of Object.entries(f)) { const r = recs[id]; if (!r || r.del || JSON.stringify(r.v) !== JSON.stringify(v)) { recs[id] = { v, ts: tick(), dev: st.dev, dirty: true }; ch = true; } }
+    for (const [id, r] of Object.entries(recs)) if (!(id in f) && !r.del) { recs[id] = { v: null, del: true, ts: tick(), dev: st.dev, dirty: true }; ch = true; }
     if (ch) persist();
     return ch;
   }
-  async function ingest(r, kinds) {
-    st.db.hlc = Math.max(st.db.hlc, r.ts);
-    let o; try { o = await unseal(r.hid, r); } catch { return; }           // manipulierte oder fremde Daten ignorieren (GCM prüft Integrität)
-    if (!o || typeof o.id !== 'string' || (await hid(o.id)) !== r.hid) return;
-    const loc = st.db.recs[o.id];
-    if (loc && !(r.ts > loc.ts || (r.ts === loc.ts && r.dev > (loc.dev || '')))) return;
-    let k = null; try { k = applyOne(o.id, o.v, !!o.del); } catch { }
-    if (k === null && !o.del) return;
+  function pushDirty() {
+    if (!user) return;
+    let sent = 0;
+    for (const [id, r] of Object.entries(st.db.recs)) {
+      if (!r.dirty) continue;
+      delete r.dirty; sent++;                                              // Firestore hält die Warteschlange dauerhaft (auch offline / nach Neustart)
+      FB.write(user.uid, docId(id), { id, v: JSON.stringify(r.v ?? null), del: !!r.del, ts: r.ts, dev: r.dev || st.dev })
+        .catch(e => { if (e && e.code !== 'permission-denied') { lastErr = String(e.code || e.message || e); setState('error', lastErr); } });   // permission-denied = Server hat Neueres -> kommt per Listener
+    }
+    if (!sent) return;
+    persist(); writes++; const my = writes; setState('pending');
+    FB.flushed().then(() => { if (my === writes) { st.last = Date.now(); persist(); setState('ok'); } }).catch(() => { });
+  }
+  function ingest(c, kinds) {
+    const d = c.data; if (!d || typeof d.id !== 'string' || !Number.isFinite(d.ts) || typeof d.v !== 'string' || c.id !== docId(d.id)) return;
+    st.db.hlc = Math.max(st.db.hlc, d.ts);
+    const loc = st.db.recs[d.id];
+    if (loc && !(d.ts > loc.ts)) return;                                   // lokal gleich oder neuer
+    let v = null; try { v = JSON.parse(d.v); } catch { return; }
+    let k = null; try { k = applyOne(d.id, v, !!d.del); } catch { }
+    if (k === null && !d.del) return;
     if (k) kinds.add(k);
-    st.db.recs[o.id] = { v: o.del ? null : o.v, del: !!o.del, ts: r.ts, dev: r.dev };
+    st.db.recs[d.id] = { v: d.del ? null : v, del: !!d.del, ts: d.ts, dev: d.dev || '' };
   }
-  async function pull() {
-    const kinds = new Set(); let guard = 0;
-    for (;;) {
-      const j = await req('GET', '/v1/sync?since=' + st.db.rev);
-      if (!j.exists) return { exists: false, kinds };
-      for (const r of j.records) await ingest(r, kinds);
-      st.db.rev = Math.max(st.db.rev, j.rev); persist();
-      if (!j.more || ++guard > 100) break;
-    }
-    return { exists: true, kinds };
-  }
-  async function push(extra) {
-    const dirty = Object.entries(st.db.recs).filter(([, r]) => r.dirty); let rejected = 0;
-    for (let i = 0; i < dirty.length; i += 100) {
-      const part = dirty.slice(i, i + 100), records = [];
-      for (const [id, r] of part) { const h = await hid(id), s = await seal(h, { id, v: r.v, del: !!r.del }); records.push({ hid: h, ts: r.ts, dev: r.dev || st.cfg.dev, iv: s.iv, ct: s.ct }); }
-      const j = await req('POST', '/v1/sync', { records }, extra);
-      rejected += j.rejected.length;
-      for (const [id, r] of part) if (st.db.recs[id] && st.db.recs[id].ts === r.ts) delete st.db.recs[id].dirty;
-      persist();
-    }
-    return rejected;
+  function onSnap(changes, meta) {
+    const kinds = new Set();
+    for (const c of changes) if (!c.pending) ingest(c, kinds);             // eigene, noch nicht bestätigte Schreibvorgänge überspringen
+    persist();
+    if (!meta.fromCache) { st.last = Date.now(); persist(); if (state !== 'pending') setState('ok'); } else if (!navigator.onLine) setState('offline');
+    refreshUI(kinds);
   }
 
-  // ---------- Ablauf ----------
+  // ---------- Anzeige / Zustand ----------
   const relevant = new Set(['plan', 'hw', 'home', 'set', 'grades', 'cal', 'abs', 'msg']);
+  const typing = () => { const a = document.activeElement; return a && ['INPUT', 'SELECT', 'TEXTAREA'].includes(a.tagName); };
   function refreshUI(kinds) {
     if (!kinds.size) return;
     if (kinds.has('s') && typeof applyTheme === 'function') applyTheme();
     if (kinds.has('s')) save('si.settings', S);
     if (kinds.has('lp')) save('si.lp', LPo());
-    const a = document.activeElement;
-    if (relevant.has(view) && !(a && ['INPUT', 'SELECT', 'TEXTAREA'].includes(a.tagName)) && !$('sheet').open) go(view);
+    if (relevant.has(view) && !typing() && !$('sheet').open) go(view);
   }
-  const setState = (s, e) => { state = s; lastErr = e || ''; const n = $('net'); if (n) n.classList.toggle('show', s === 'offline' || !navigator.onLine); if (view === 'set') softRefreshSettings(); };
-  function softRefreshSettings() { const a = document.activeElement; if (!(a && ['INPUT', 'SELECT', 'TEXTAREA'].includes(a.tagName)) && !$('sheet').open) go('set'); }
-  async function syncNow() {
-    if (busy || !K || !st.cfg.on) return;
-    if (!navigator.onLine) { setState('offline'); return; }
-    busy = true; setState('syncing');
-    try {
-      detect();
-      const p = await pull();
-      if (!p.exists) throw Object.assign(new Error('Das Cloud-Konto existiert nicht mehr. Bitte Sync trennen und neu einrichten.'), { fatal: true });
-      const rej = await push();
-      if (rej) { const q = await pull(); q.kinds.forEach(k => p.kinds.add(k)); }
-      st.cfg.last = Date.now(); persist(); setState('ok');
-      refreshUI(p.kinds);
-    } catch (e) {
-      if (e instanceof TypeError || /Failed to fetch|NetworkError|Load failed/i.test(String(e))) setState('offline');
-      else setState('error', e.status === 401 ? 'Zugang abgelehnt (Name/Passwort geändert?)' : String(e.message || e));
-    } finally { busy = false; }
+  function setState(s, e) {
+    state = s; lastErr = e || '';
+    const n = $('net'); if (n) n.classList.toggle('show', !navigator.onLine);
+    if (view === 'set' && !typing() && !$('sheet').open) go('set');
   }
-  const schedule = ms => { clearTimeout(timer); timer = setTimeout(syncNow, ms); };
 
-  async function setup({ url, name, pass, pass2, code, mode }) {
-    let u; try { u = new URL(url); } catch { throw new Error('Ungültige Server-URL'); }
-    if (u.protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(u.hostname)) throw new Error('Die Server-URL muss mit https:// beginnen');
-    if (name.trim().length < 3) throw new Error('Der Name ist zu kurz (mind. 3 Zeichen)');
-    if (pass.length < 10) throw new Error('Das Passwort ist zu kurz (mind. 10 Zeichen – am besten ein Satz)');
-    if (mode === 'new' && pass !== pass2) throw new Error('Die Passwörter stimmen nicht überein');
-    if (!navigator.onLine) throw new Error('Du bist offline – Einrichten braucht Internet');
-    if (!window.isSecureContext || !window.crypto || !crypto.subtle || !window.indexedDB) throw new Error('Verschlüsselung ist in dieser WebView nicht verfügbar');
-    let joined = null;
-    const base = await baseKey(name, pass), keys = await subkeys(base), old = { K, cfg: st.cfg, db: st.db };
-    K = keys; st.cfg = { url: u.origin + u.pathname.replace(/\/+$/, ''), name: name.trim().toLowerCase(), dev: old.cfg.dev || rnd(6), on: false }; st.db = { recs: {}, rev: 0, hlc: 0 };
-    try {
-      const probe = await req('GET', '/v1/sync?since=0');
-      if (mode === 'new' && probe.exists) throw new Error('Unter diesem Namen gibt es schon Daten. Wähle „Gerät verbinden“.');
-      if (mode === 'join' && !probe.exists) throw new Error('Keine Daten gefunden – Name oder Passwort falsch?');
+  // ---------- Anmeldung ----------
+  function onUser(u) {
+    if (unsub) { unsub(); unsub = null; }
+    user = u;
+    if (!u) { setState('idle'); return; }
+    if (st.uid !== u.uid) {                                                // anderes Konto auf diesem Gerät: frisch aufsetzen, Cloud gewinnt bei Konflikten
+      st.uid = u.uid; st.db = { recs: {}, hlc: 0 };
       const f = flatten() || {};
-      for (const [id, v] of Object.entries(f)) st.db.recs[id] = { v, ts: mode === 'join' ? 1 : tick(), dev: st.cfg.dev, dirty: true };   // beim Verbinden gewinnt die Cloud
-      if (mode === 'join') joined = await pull();
-      await push(code ? { 'x-setup-code': code } : undefined);
-      st.cfg.on = true; st.cfg.last = Date.now(); persist(); await kset('base', base);
-    } catch (e) { K = old.K; st.cfg = old.cfg; st.db = old.db; persist(); throw e.status === 403 ? new Error('Einrichtcode falsch oder fehlt') : e; }
-    setState('ok'); if (joined) refreshUI(joined.kinds); schedule(500);
+      for (const [id, v] of Object.entries(f)) st.db.recs[id] = { v, ts: 1, dev: st.dev, dirty: true };
+      persist();
+    }
+    setState('syncing');
+    unsub = FB.listen(u.uid, onSnap, e => setState('error', String((e && (e.code || e.message)) || e)));
+    pushDirty();
   }
-  async function disconnect() { await kdel('base'); K = null; st.cfg = { dev: st.cfg.dev }; st.db = { recs: {}, rev: 0, hlc: 0 }; persist(); setState('idle'); }
-  async function wipeCloud() { await req('DELETE', '/v1/sync'); await disconnect(); }
+  const MSG = {
+    'auth/invalid-credential': 'E-Mail oder Passwort falsch', 'auth/wrong-password': 'E-Mail oder Passwort falsch', 'auth/user-not-found': 'E-Mail oder Passwort falsch',
+    'auth/invalid-email': 'Ungültige E-Mail-Adresse', 'auth/email-already-in-use': 'Diese E-Mail ist schon registriert – melde dich an', 'auth/weak-password': 'Das Passwort ist zu schwach (mind. 8 Zeichen)',
+    'auth/network-request-failed': 'Keine Verbindung – bist du offline?', 'auth/too-many-requests': 'Zu viele Versuche – bitte kurz warten', 'auth/missing-password': 'Bitte Passwort eingeben', 'auth/user-disabled': 'Dieses Konto ist gesperrt',
+    'auth/requires-recent-login': 'Bitte Passwort erneut eingeben', 'auth/operation-not-allowed': 'E-Mail-Anmeldung ist im Firebase-Projekt nicht aktiviert'
+  };
+  const nice = e => MSG[e && e.code] || String((e && (e.message || e.code)) || e);
+  async function signUp(email, pw, pw2) {
+    if (pw.length < 8) throw new Error('Das Passwort ist zu kurz (mind. 8 Zeichen)');
+    if (pw !== pw2) throw new Error('Die Passwörter stimmen nicht überein');
+    try { await FB.signUp(email.trim(), pw); } catch (e) { throw new Error(nice(e)); }
+  }
+  async function signIn(email, pw) { try { await FB.signIn(email.trim(), pw); } catch (e) { throw new Error(nice(e)); } }
+  async function signOutNow() { await FB.signOut(); st.uid = ''; st.db = { recs: {}, hlc: 0 }; persist(); }
+  async function deleteAll(pw) {
+    try { await FB.wipe(user.uid); await FB.deleteAccount(pw); } catch (e) { throw new Error(nice(e)); }
+    st.uid = ''; st.db = { recs: {}, hlc: 0 }; persist();
+  }
 
   // ---------- Einstellungen: Karte "Cloud-Sync" ----------
   const when = t => t ? new Date(t).toLocaleString('de-DE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '–';
   function card() {
-    if (st.cfg.on) {
-      const txtS = state === 'syncing' ? 'Synchronisiere …' : state === 'offline' || !navigator.onLine ? 'Offline – Änderungen werden nachgeholt' : state === 'error' ? '⚠ ' + lastErr : `Zuletzt synchronisiert: ${when(st.cfg.last)}`;
-      const dirty = Object.values(st.db.recs).filter(r => r.dirty).length;
-      return h('div', { className: 'card' }, h('h2', {}, 'Cloud-Sync'), h('p', { className: 'mut' }, 'Ende-zu-Ende verschlüsselt · ' + st.cfg.name),
-        h('div', { className: 'item' }, h('span', {}, txtS), dirty ? h('span', { className: 'pill tc' }, `${dirty} offen`) : h('span', { className: 'pill p' }, '✓')),
-        h('button', { className: 'btn tonal', style: 'width:100%;margin-top:10px', onclick: () => syncNow() }, 'Jetzt synchronisieren'),
-        h('button', { className: 'btn ghost', style: 'width:100%;margin-top:8px', onclick: safe(async () => { await disconnect(); toast('Gerät getrennt'); go('set'); }) }, 'Dieses Gerät trennen'),
-        h('button', { className: 'btn danger', style: 'width:100%;margin-top:8px', onclick: () => sheet(h('h2', {}, 'Cloud-Daten löschen?'), h('p', {}, 'Löscht alle synchronisierten Daten auf dem Server und trennt dieses Gerät. Die Daten auf deinen Geräten bleiben erhalten.'), h('button', { className: 'btn danger', style: 'width:100%', onclick: safe(async () => { await wipeCloud(); $('sheet').close(); toast('Cloud-Daten gelöscht'); go('set'); }) }, 'Ja, löschen')) }, 'Cloud-Daten löschen'));
+    if (!configured) return h('div', { className: 'card' }, h('h2', {}, 'Cloud-Sync'), h('p', { className: 'mut' }, 'Noch nicht eingerichtet: Trage einmal die Firebase-Daten in src/firebase-config.js ein (siehe firebase/README.md). Danach melden sich alle Nutzer einfach mit E-Mail und Passwort an.'));
+    if (user) {
+      const txtS = state === 'syncing' ? 'Synchronisiere …' : state === 'pending' ? 'Änderungen warten auf Verbindung' : state === 'offline' || !navigator.onLine ? 'Offline – Änderungen werden nachgeholt' : state === 'error' ? '⚠ ' + lastErr : `Zuletzt synchronisiert: ${when(st.last)}`;
+      return h('div', { className: 'card' }, h('h2', {}, 'Cloud-Sync'), h('p', { className: 'mut' }, 'Angemeldet als ' + user.email),
+        h('div', { className: 'item' }, h('span', {}, txtS), state === 'pending' ? h('span', { className: 'pill tc' }, 'offen') : h('span', { className: 'pill p' }, '✓')),
+        h('button', { className: 'btn tonal', style: 'width:100%;margin-top:10px', onclick: () => { detect(); pushDirty(); toast('Synchronisiere …'); } }, 'Jetzt synchronisieren'),
+        h('button', { className: 'btn ghost', style: 'width:100%;margin-top:8px', onclick: safe(async () => { await signOutNow(); toast('Abgemeldet'); go('set'); }) }, 'Abmelden'),
+        h('button', { className: 'btn danger', style: 'width:100%;margin-top:8px', onclick: () => { const pw = h('input', { type: 'password', placeholder: 'Passwort zur Bestätigung', autocomplete: 'current-password' }), err = h('p', { className: 'err' });
+          sheet(h('h2', {}, 'Konto & Cloud-Daten löschen?'), h('p', {}, 'Löscht dein Cloud-Konto und alle synchronisierten Daten. Die Daten auf deinen Geräten bleiben erhalten.'), pw, err,
+            h('button', { className: 'btn danger', style: 'width:100%;margin-top:8px', onclick: async () => { try { await deleteAll(pw.value); $('sheet').close(); toast('Konto gelöscht'); go('set'); } catch (e) { err.textContent = String(e.message || e); } } }, 'Ja, endgültig löschen')); } }, 'Konto & Cloud-Daten löschen'));
     }
-    let mode = 'new';
-    const f = (p, o = {}) => h('input', { placeholder: p, autocomplete: 'off', ...o }), url = f('Server-URL (https://…workers.dev)', { value: st.cfg.url || '', inputMode: 'url' }), name = f('Sync-Name (z. B. tomy-studyit)'), pass = f('Sync-Passwort (mind. 10 Zeichen)', { type: 'password' }), pass2 = f('Passwort wiederholen', { type: 'password' }), code = f('Einrichtcode (nur erstes Gerät)', { type: 'password' });
-    const first = h('div', {}, pass2, code), err = h('p', { className: 'err' });
-    const seg = h('div', { className: 'seg', style: 'margin:8px 0' }, [['new', 'Neu einrichten'], ['join', 'Gerät verbinden']].map(([v, l]) => h('button', { className: v === mode ? 'on' : '', onclick: e => { mode = v; first.hidden = v === 'join'; [...seg.children].forEach(b => b.classList.toggle('on', b === e.currentTarget)); } }, l)));
-    const go2 = h('button', { className: 'btn', style: 'width:100%;margin-top:8px', onclick: async () => { err.textContent = ''; go2.disabled = true; go2.textContent = 'Richte ein … (kann einen Moment dauern)'; try { await setup({ url: url.value, name: name.value, pass: pass.value, pass2: pass2.value, code: code.value, mode }); toast('Sync eingerichtet'); go('set'); } catch (e) { err.textContent = String(e.message || e); } finally { go2.disabled = false; go2.textContent = 'Einrichten'; } } }, 'Einrichten');
-    return h('div', { className: 'card' }, h('h2', {}, 'Cloud-Sync'), h('p', { className: 'mut' }, 'Gleicht Einstellungen, Hausaufgaben-Häkchen und Lernplan zwischen deinen Geräten ab – verschlüsselt, der Server sieht keine Inhalte. Register-Zugangsdaten werden nie übertragen. Funktioniert auch offline.'), seg, url, name, pass, first, err, go2);
+    let mode = 'in';
+    const f = (p, o = {}) => h('input', { placeholder: p, ...o }), email = f('E-Mail', { type: 'email', autocomplete: 'email' }), pw = f('Passwort', { type: 'password', autocomplete: 'current-password' }), pw2 = f('Passwort wiederholen', { type: 'password', autocomplete: 'new-password' });
+    const rep = h('div', {}, pw2), err = h('p', { className: 'err' }); rep.hidden = true;
+    const seg = h('div', { className: 'seg', style: 'margin:8px 0' }, [['in', 'Anmelden'], ['up', 'Registrieren']].map(([v, l]) => h('button', { className: v === mode ? 'on' : '', onclick: e => { mode = v; rep.hidden = v === 'in'; go2.textContent = v === 'in' ? 'Anmelden' : 'Registrieren'; [...seg.children].forEach(b => b.classList.toggle('on', b === e.currentTarget)); } }, l)));
+    const go2 = h('button', { className: 'btn', style: 'width:100%;margin-top:8px', onclick: async () => { err.textContent = ''; go2.disabled = true; try { if (mode === 'in') await signIn(email.value, pw.value); else await signUp(email.value, pw.value, pw2.value); toast('Angemeldet'); } catch (e) { err.textContent = String(e.message || e); } finally { go2.disabled = false; } } }, 'Anmelden');
+    const forgot = h('button', { className: 'btn ghost', style: 'width:100%;margin-top:8px', onclick: async () => { err.textContent = ''; if (!email.value.trim()) { err.textContent = 'Bitte zuerst deine E-Mail eintragen'; return; } try { await FB.reset(email.value.trim()); toast('E-Mail zum Zurücksetzen gesendet'); } catch (e) { err.textContent = nice(e); } } }, 'Passwort vergessen?');
+    return h('div', { className: 'card' }, h('h2', {}, 'Cloud-Sync'), h('p', { className: 'mut' }, 'Melde dich an, um Einstellungen, Hausaufgaben-Häkchen und Lernplan zwischen deinen Geräten abzugleichen. Register-Zugangsdaten werden nie übertragen. Funktioniert auch offline.'), seg, email, pw, rep, err, go2, forgot);
   }
   const _sr = V.set.render;
   V.set.render = (...a) => { const n = _sr(...a), i = n.findIndex(x => x && x.textContent && x.textContent.startsWith('Account & Sync')); n.splice(i >= 0 ? i + 1 : Math.max(0, n.length - 1), 0, card()); return n; };
 
-  // ---------- Offline-Anzeige, Wiederverbinden, Takt ----------
-  const net = document.createElement('div'); net.id = 'net'; net.textContent = '⚡ Offline'; document.body.append(net);
-  const netState = () => net.classList.toggle('show', !navigator.onLine);
-  window.addEventListener('offline', () => { netState(); setState('offline'); });
+  // ---------- Wiederverbinden, Takt ----------
+  const netState = () => { };
+  window.addEventListener('offline', () => { netState(); if (user) setState('offline'); });
   window.addEventListener('online', async () => {
     netState();
     if (typeof offlineMode !== 'undefined' && offlineMode) { try { if (await invoke('has_saved')) { await invoke('auto_login'); offlineMode = false; go(view); } } catch { } }
-    syncNow();
+    if (user) { setState('syncing'); detect(); pushDirty(); }
   });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { netState(); syncNow(); } });
-  setInterval(() => { if (!document.hidden && st.cfg.on && K) { if (detect()) schedule(2500); } }, 2500);
-  setInterval(() => { if (!document.hidden) syncNow(); }, 60000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { netState(); if (user && detect()) pushDirty(); } });
+  setInterval(() => { if (!document.hidden && user && detect()) pushDirty(); }, 2500);
   netState();
-  (async () => { try { if (st.cfg.on) { const base = await kget('base'); if (base) { K = await subkeys(base); schedule(1500); } else { st.cfg.on = false; persist(); } } } catch { } })();
-  if (CHANGELOG[0]?.v !== '0.10.0') CHANGELOG.unshift({ v: '0.10.0', items: ['Cloud-Sync zwischen Windows und Android: Ende-zu-Ende verschlüsselt, Server sieht keine Inhalte.', 'Offline-Betrieb: Änderungen werden nachgeholt, sobald du wieder online bist.', 'Start ohne Internet zeigt automatisch den Zwischenspeicher.'] });
-  window.studyitSync = { syncNow, setup, disconnect, wipeCloud, status: () => ({ state, lastErr, cfg: st.cfg, dirty: Object.values(st.db.recs).filter(r => r.dirty).length, recs: Object.keys(st.db.recs).length }) };
+  if (CHANGELOG[0]?.v !== '0.11.0') CHANGELOG.unshift({ v: '0.11.0', items: ['Cloud-Sync zwischen Windows und Android: einfach mit E-Mail und Passwort anmelden.', 'Offline-Betrieb: Änderungen werden nachgeholt, sobald du wieder online bist.', 'Start ohne Internet zeigt automatisch den Zwischenspeicher.'] });
+  if (configured) { try { FB.init(CFG); FB.onAuth(onUser); } catch (e) { setState('error', String(e.message || e)); } }
+  window.studyitSync = { signIn, signUp, signOut: signOutNow, deleteAll, detect, pushDirty, status: () => ({ state, lastErr, user: user && user.email, dirty: Object.values(st.db.recs).filter(r => r.dirty).length, recs: Object.keys(st.db.recs).length, configured }) };
 })();

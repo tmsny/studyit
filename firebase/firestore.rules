@@ -1,0 +1,20 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Jeder Nutzer sieht und ändert nur seine eigenen Datensätze.
+    match /users/{uid}/rec/{rid} {
+      allow read, delete: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['id', 'v', 'del', 'ts', 'dev'])
+        && request.resource.data.keys().hasAll(['id', 'v', 'del', 'ts', 'dev'])
+        && request.resource.data.id is string && request.resource.data.id.size() <= 300
+        && request.resource.data.v is string && request.resource.data.v.size() <= 4000
+        && request.resource.data.del is bool
+        && request.resource.data.ts is int
+        && request.resource.data.dev is string && request.resource.data.dev.size() <= 24
+        // Last-Writer-Wins: nur neuere Änderungen überschreiben (offline entstandene ältere Änderungen werden abgelehnt)
+        && (resource == null || request.resource.data.ts > resource.data.ts);
+    }
+    // Alles andere ist gesperrt.
+  }
+}
