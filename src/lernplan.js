@@ -279,12 +279,5 @@
   // ---------- Navigation & Changelog ----------
   if (!NAV.some(n => n[0] === 'plan')) NAV.splice(4, 0, ['plan', '◔', 'Lernplan']);
   if (!$('shell').hidden) { $('nav').replaceChildren(...NAV.map(([id, ic, l]) => h('button', { id: 'n-' + id, title: l, onclick: () => go(id) }, ic, h('span', { className: 'l' }, l)))); [...$('nav').children].forEach(b => b.classList.toggle('on', b.id === 'n-' + view)); }
-  if (CHANGELOG[0]?.v !== '0.9.0') CHANGELOG.unshift({ v: '0.9.0', items: [
-    'Lernplan-Beta: neuer Tab mit Kalender – Tag antippen, Lernzeit festlegen und als Wochenmuster speichern.',
-    'Prüfungen aus dem Register und eigene Ziele, mit Priorität und einstellbaren Lerneinheiten.',
-    'Automatische Verteilung der Einheiten, Fortschritt, Kalender-Overlay und Dashboard-Karte.',
-    'Prüfungen und einzelne Einheiten lassen sich entfernen und wiederherstellen.',
-    'Hinweis: Beta – Funktionen und Darstellung können sich noch ändern.'
-  ] });
   window.studyitPlan = { computePlan, collectExams, windowFor, LP };
 })();

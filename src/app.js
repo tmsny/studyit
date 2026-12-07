@@ -65,30 +65,53 @@ function setChannel(ch) {
 }
 // ---------- Changelog ----------
 const CHANGELOG = [
-  { v: '0.7.2', items: [
+  { v: '0.11.0', title: 'Cloud-Sync & Firebase', items: [
+    'Cloud-Sync über Firebase: einfach mit E-Mail und Passwort anmelden.',
+    'Synchronisiert Einstellungen, Hausaufgaben-Häkchen und Lernplan zwischen Windows und Android.',
+    'Offline-Änderungen werden automatisch nachgeholt, sobald du wieder online bist.',
+    'Neues Logo, 4-Tab-Navigation auf Android und aufgeräumter Lernplan.'
+  ] },
+  { v: '0.9.0', title: 'Lernplan', items: [
+    'Neuer Lernplan-Tab mit Kalender: Lerntage festlegen und Prüfungen aus dem Register übernehmen.',
+    'Automatische Verteilung der Lerneinheiten nach Priorität und Dringlichkeit.',
+    'Fortschritt, Kalender-Overlay und Dashboard-Karte; Prüfungen und Einheiten löschbar.',
+    'Wochenmuster, spontane Lerntage und freie Tage direkt im Kalender.'
+  ] },
+  { v: '0.7.2', title: 'Benachrichtigungen', items: [
     'Glocke oben zeigt neue Mitteilungen, Absenzen und Noten.',
     'Benachrichtigungs-Panel mit direkter Navigation zu den neuen Einträgen.',
     'System-Benachrichtigungen (Windows) und Changelog („Was ist neu“) hinzugefügt.'
   ] },
-  { v: '0.7.1', items: ['Automatische Updates über GitHub Releases.'] },
-  { v: '0.7.0', items: ['Updater-Grundlage und Windows-Tresor für Logindaten.'] },
-  { v: '0.6.0', items: ['Versionsanzeige in den Optionen.'] }
+  { v: '0.7.1', title: 'Automatische Updates', items: ['Automatische Updates über GitHub Releases.'] },
+  { v: '0.7.0', title: 'Updater & Tresor', items: ['Updater-Grundlage und Windows-Tresor für Logindaten.'] },
+  { v: '0.6.0', title: 'Versionsanzeige', items: ['Versionsanzeige in den Optionen.'] }
 ];
 function showChangelog() {
-  const cur = CHANGELOG[0]?.v;
+  const list = CHANGELOG.slice();
+  const latest = list.shift();
   sheet(
     h('h2', {}, 'Was ist neu'),
-    ...CHANGELOG.map(c => h('div', { style: 'margin-bottom:14px' },
-      h('div', { className: 'row' }, h('b', {}, 'Version ' + c.v), c.v === cur ? h('span', { className: 'pill p' }, 'Aktuell') : null),
-      h('ul', { style: 'margin:6px 0 0;padding-left:18px' }, c.items.map(i => h('li', {}, i)))))
+    latest ? h('div', { className: 'cl-new' },
+      h('div', { className: 'row' }, h('span', { className: 'pill p' }, 'Version ' + latest.v), h('span', { className: 'pill p' }, 'Aktuell')),
+      latest.title ? h('h2', { style: 'margin:10px 0 2px' }, latest.title) : null,
+      h('ul', { className: 'cl-list' }, (latest.items || []).map(i => h('li', {}, i)))
+    ) : null,
+    list.length ? h('div', { className: 'cl-old' },
+      h('div', { className: 'row' }, h('h3', { style: 'margin:14px 0 6px' }, 'Ältere Versionen'), h('span', { className: 'mut' }, String(list.length))),
+      ...list.map(c => h('details', { className: 'cl-ver' },
+        h('summary', {}, h('b', {}, 'Version ' + c.v), c.title ? h('span', { className: 'mut' }, ' · ' + c.title) : null),
+        h('ul', { className: 'cl-list' }, (c.items || []).map(i => h('li', {}, i)))
+      ))
+    ) : null
   );
 }
 async function maybeChangelog() {
   try {
     const v = await invoke('app_version');
+    const base = String(v).split('-')[0];
     const last = ls('si.lastVersion', null);
-    save('si.lastVersion', v);
-    if (last && last !== v) setTimeout(showChangelog, 800);
+    save('si.lastVersion', base);
+    if (last && String(last).split('-')[0] !== base) setTimeout(showChangelog, 800);
   } catch { }
 }
 
@@ -372,7 +395,8 @@ V.set = {
     const field = (l, el) => h('label', { className: 'mut', style: 'display:block;margin-top:8px' }, l, el), num = (k, st) => h('input', { type: 'number', step: st, value: S[k], oninput: e => { S[k] = e.target.value; saveS(); } });
     const sel = (k, opts) => h('select', { onchange: e => { S[k] = +e.target.value; saveS(); setupSync(); } }, opts.map(([v, l]) => h('option', { value: v, selected: S[k] === v }, l)));
     const fSub = h('input', { placeholder: 'Fach (z. B. Wirtschaft)' }), fCode = h('input', { placeholder: 'Kürzel', maxLength: 6 });
-    const verEl = h('span', { className: 'mut' }, 'Version …'); invoke('app_version').then(v => { verEl.textContent = 'Version ' + v; }).catch(() => { verEl.textContent = 'Version unbekannt'; });
+    const verEl = h('span', { className: 'mut' }, 'Version …');
+    invoke('app_version').then(v => { const base = String(v).split('-')[0]; verEl.textContent = 'Version ' + (String(v).includes('-') ? base + ' · Nightly' : v); }).catch(() => { verEl.textContent = 'Version unbekannt'; });
     const android = /Android/i.test(navigator.userAgent);
     return [T('Optionen'),
       h('div', { className: 'card' }, h('h2', {}, 'Design'), h('div', { className: 'wrap' }, Object.entries(THEMES).map(([k, [n, c]]) => h('button', { className: 'sw' + (S.theme === k ? ' on' : ''), title: n, style: `background:${c}`, onclick: () => { S.theme = k; saveS(); go('set'); } }))), h('div', { className: 'row', style: 'margin-top:12px' }, h('span', {}, 'Dunkler Modus'), h('input', { type: 'checkbox', checked: S.mode === 'dark', onchange: e => { S.mode = e.target.checked ? 'dark' : 'light'; saveS(); } }))),

@@ -194,7 +194,6 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { netState(); if (user && detect()) pushDirty(); } });
   setInterval(() => { if (!document.hidden && user && detect()) pushDirty(); }, 2500);
   netState();
-  if (CHANGELOG[0]?.v !== '0.11.0') CHANGELOG.unshift({ v: '0.11.0', items: ['Cloud-Sync zwischen Windows und Android: einfach mit E-Mail und Passwort anmelden.', 'Offline-Betrieb: Änderungen werden nachgeholt, sobald du wieder online bist.', 'Start ohne Internet zeigt automatisch den Zwischenspeicher.'] });
   if (configured) { try { FB.init(CFG); FB.onAuth(onUser); } catch (e) { setState('error', String(e.message || e)); } }
   window.studyitSync = { signIn, signUp, signOut: signOutNow, deleteAll, detect, pushDirty, status: () => ({ state, lastErr, user: user && user.email, dirty: Object.values(st.db.recs).filter(r => r.dirty).length, recs: Object.keys(st.db.recs).length, configured }) };
 })();
