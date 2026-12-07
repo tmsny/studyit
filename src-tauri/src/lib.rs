@@ -33,7 +33,7 @@ mod updates {
 
     fn endpoint(channel: &str) -> &'static str {
         if channel == "nightly" {
-            "https://github.com/tmsny/studyit/releases/download/nightly/latest.json"
+            "https://github.com/tmsny/studyit/releases/download/nightly-latest/latest.json"
         } else {
             "https://github.com/tmsny/studyit/releases/latest/download/latest.json"
         }
@@ -76,7 +76,7 @@ mod updates_mobile {
 
     fn endpoint(channel: &str) -> &'static str {
         if channel == "nightly" {
-            "https://github.com/tmsny/studyit/releases/download/nightly/latest.json"
+            "https://github.com/tmsny/studyit/releases/download/nightly-latest/latest.json"
         } else {
             "https://github.com/tmsny/studyit/releases/latest/download/latest.json"
         }

@@ -163,6 +163,8 @@ jobs:
           json.dump(d,open(p,'w'))
           PY
           gh release upload nightly /tmp/latest/latest.json --clobber
+          gh release view nightly-latest >/dev/null 2>&1 || gh release create nightly-latest --title "StudyIt Nightly Latest" --prerelease --notes "Updater-Zeiger"
+          gh release upload nightly-latest /tmp/latest/latest.json --clobber
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4

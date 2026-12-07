@@ -69,6 +69,18 @@ jobs:
           prerelease: true
           includeUpdaterJson: true
 
+      - name: Publish updater pointer
+        if: success()
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view nightly-latest *> $null
+          if ($LASTEXITCODE -ne 0) { gh release create nightly-latest --title "StudyIt Nightly Latest" --prerelease --notes "Updater-Zeiger" }
+          New-Item -ItemType Directory -Force -Path .nl | Out-Null
+          gh release download nightly -p latest.json -D .nl --clobber
+          gh release upload nightly-latest .nl/latest.json --clobber
+
       - name: Trigger Android build
         if: success()
         env:
