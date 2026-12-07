@@ -74,6 +74,7 @@ const CHANGELOG = [
     'Android: Update-Prüfung mit Direkt-Download der neuen APK.',
     'Stabiler Nightly-Update-Zeiger – kein 404 mehr während Builds.',
     'Android-APK komplett responsiv: kompakte Karten, saubere Tab-Leiste, kein seitliches Scrollen.',
+    'Scrollen auf Android repariert – alle Seiten lassen sich wieder flüssig wischen.',
     'Lernplan und Kalender passen sich dem Handy-Display an.'
   ] },
   { v: '0.11.0', title: 'Cloud-Sync & Firebase', items: [

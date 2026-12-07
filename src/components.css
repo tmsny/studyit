@@ -1,6 +1,6 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;scrollbar-width:none}
 *::-webkit-scrollbar{display:none;width:0;height:0}
-html,body{overscroll-behavior:none;touch-action:pan-y}
+html,body{touch-action:pan-y;overscroll-behavior-y:auto}
 body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.45 system-ui,"Segoe UI",Roboto,sans-serif;transition:background .3s var(--ease);-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 input,textarea,select{-webkit-user-select:text;user-select:text;touch-action:auto}
 button,.pill,.lp-cell{touch-action:manipulation}
@@ -109,7 +109,7 @@ input[type=search]{margin-bottom:8px}
 .cl-old details[open] summary::after{transform:rotate(180deg)}
 /* Mobile / Android: kompaktes, responsives Layout */
 @media(max-width:700px){
-  html,body{overflow-x:hidden}
+  html,body{overflow-x:clip}
   #main{padding:calc(env(safe-area-inset-top) + 64px) 12px calc(96px + env(safe-area-inset-bottom))}
   .card{padding:14px;border-radius:22px 22px 22px 8px}
   .bento{grid-template-columns:1fr}
