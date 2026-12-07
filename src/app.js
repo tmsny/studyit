@@ -42,18 +42,22 @@ async function checkUpdate(manual) {
     sheet(
       h('h2', {}, `Update ${info.version} verfügbar`),
       h('p', { className: 'mut' }, channel === 'nightly' ? 'Nightly-Kanal · neueste Builds, können instabil sein.' : 'Stable-Kanal · getestete Version, empfohlen.'),
-      h('button', { className: 'btn', style: 'width:100%', onclick: safe(async () => {
-        const ch = new window.__TAURI__.core.Channel();
-        let total = 0, got = 0;
-        ch.onmessage = ev => {
-          if (ev.event === 'Started') total = ev.data.contentLength || 0;
-          if (ev.event === 'Progress') { got += ev.data.chunkLength || 0; status(`Lade Update … ${total ? Math.round(got / total * 100) + ' %' : ''}`, true); }
-          if (ev.event === 'Finished') status('Installiere …', true);
-        };
-        await invoke('install_update', { onEvent: ch });
-        const relaunch = window.__TAURI__.process?.relaunch;
-        if (relaunch) await relaunch();
-      }) }, 'Jetzt installieren')
+      info.url
+        ? h('div', {},
+          h('p', { className: 'mut' }, 'Die APK wird heruntergeladen und danach vom System installiert.'),
+          h('button', { className: 'btn', style: 'width:100%', onclick: safe(async () => { await invoke('open_url', { url: info.url }); toast('Download geöffnet – APK jetzt installieren'); }) }, 'Herunterladen & installieren'))
+        : h('button', { className: 'btn', style: 'width:100%', onclick: safe(async () => {
+          const ch = new window.__TAURI__.core.Channel();
+          let total = 0, got = 0;
+          ch.onmessage = ev => {
+            if (ev.event === 'Started') total = ev.data.contentLength || 0;
+            if (ev.event === 'Progress') { got += ev.data.chunkLength || 0; status(`Lade Update … ${total ? Math.round(got / total * 100) + ' %' : ''}`, true); }
+            if (ev.event === 'Finished') status('Installiere …', true);
+          };
+          await invoke('install_update', { onEvent: ch });
+          const relaunch = window.__TAURI__.process?.relaunch;
+          if (relaunch) await relaunch();
+        }) }, 'Jetzt installieren')
     );
   } catch (e) { if (manual) toast(txt(e)); }
 }

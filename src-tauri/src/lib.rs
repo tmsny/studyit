@@ -65,6 +65,49 @@ mod updates {
     }
 }
 
+// Android: eigener Update-Check gegen latest.json (der Tauri-Updater unterstützt Android nicht).
+#[cfg(target_os = "android")]
+mod updates_mobile {
+    use serde::Serialize;
+
+    #[derive(Serialize)]
+    #[serde(rename_all = "camelCase")]
+    pub struct UpdateInfo { pub version: String, pub current_version: String, pub url: String }
+
+    fn endpoint(channel: &str) -> &'static str {
+        if channel == "nightly" {
+            "https://github.com/tmsny/studyit/releases/download/nightly/latest.json"
+        } else {
+            "https://github.com/tmsny/studyit/releases/latest/download/latest.json"
+        }
+    }
+
+    #[tauri::command]
+    pub async fn check_update(channel: String) -> Result<Option<UpdateInfo>, String> {
+        let resp = reqwest::get(endpoint(&channel)).await.map_err(|e| e.to_string())?;
+        if !resp.status().is_success() { return Err(format!("HTTP {}", resp.status())); }
+        let json: serde_json::Value = resp.json().await.map_err(|e| e.to_string())?;
+        let new = json["version"].as_str().ok_or("Keine Version im Update")?;
+        let entry = json["platforms"].get("android-aarch64").or_else(|| json["platforms"].get("android"));
+        let Some(entry) = entry else { return Ok(None) };
+        let url = entry["url"].as_str().ok_or("Keine Update-URL")?;
+        let current = env!("CARGO_PKG_VERSION");
+        let cur = semver::Version::parse(current).map_err(|e| e.to_string())?;
+        let newv = semver::Version::parse(new).map_err(|e| e.to_string())?;
+        if newv > cur {
+            Ok(Some(UpdateInfo { version: new.to_string(), current_version: current.to_string(), url: url.to_string() }))
+        } else {
+            Ok(None)
+        }
+    }
+}
+
+#[tauri::command]
+fn open_url(app: tauri::AppHandle, url: String) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
+}
+
 
 // Sicherer Speicher für Logindaten: Windows-Anmeldeinformationsverwaltung (Credential Manager).
 // Das Passwort verlässt Rust nie – das Frontend sieht es nicht.
@@ -250,6 +293,7 @@ fn wipe(app: tauri::AppHandle, s: State<'_, App>) -> Result<(), String> {
 pub fn run() {
     tauri::Builder::default()
         .manage(App { client: Mutex::new(new_client()), school: Mutex::new(String::new()), uid: Mutex::new(None), creds: Mutex::new(None), relogin: AsyncMutex::new(()) })
+        .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             #[cfg(any(target_os = "macos", windows, target_os = "linux"))]
             {
@@ -263,10 +307,13 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![login, logout, whoami, vault_available, has_saved, auto_login, app_version, wipe, grades, download_attachment, dashboard, calendar, save_reminder, toggle_reminder,
             delete_reminder, messages, mark_message_read, reply_message, archive_message, absences, absence_future,
             remove_absence_future, absence_reason, unread,
+            open_url,
             #[cfg(any(target_os = "macos", windows, target_os = "linux"))]
             updates::check_update,
             #[cfg(any(target_os = "macos", windows, target_os = "linux"))]
-            updates::install_update])
+            updates::install_update,
+            #[cfg(target_os = "android")]
+            updates_mobile::check_update])
         .run(tauri::generate_context!())
         .expect("Fehler beim Start");
 }
