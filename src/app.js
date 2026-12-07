@@ -69,6 +69,13 @@ function setChannel(ch) {
 }
 // ---------- Changelog ----------
 const CHANGELOG = [
+  { v: '0.11.1', title: 'Updates & Android', items: [
+    'Updater funktioniert jetzt auf Windows und Android.',
+    'Android: Update-Prüfung mit Direkt-Download der neuen APK.',
+    'Stabiler Nightly-Update-Zeiger – kein 404 mehr während Builds.',
+    'Android-APK komplett responsiv: kompakte Karten, saubere Tab-Leiste, kein seitliches Scrollen.',
+    'Lernplan und Kalender passen sich dem Handy-Display an.'
+  ] },
   { v: '0.11.0', title: 'Cloud-Sync & Firebase', items: [
     'Cloud-Sync über Firebase: einfach mit E-Mail und Passwort anmelden.',
     'Synchronisiert Einstellungen, Hausaufgaben-Häkchen und Lernplan zwischen Windows und Android.',
