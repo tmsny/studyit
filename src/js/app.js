@@ -69,30 +69,14 @@ function setChannel(ch) {
 }
 // ---------- Changelog ----------
 const CHANGELOG = [
-  { v: '0.13.4', title: 'Fehlerbehebung', items: [
-    'Lernpfad-Erzeugung funktioniert wieder – die JSON-Anfrage an DeepSeek war unvollständig.',
-    'Fehlermeldungen der KI sind jetzt kurz und lesbar.'
-  ] },
-  { v: '0.13.3', title: 'Schlauer lernen', items: [
-    'Kurse sind didaktisch aufgebaut: Lernziel pro Lektion, einfache Erklärungen, Beispiele und Merksätze.',
-    'Skizzen sind wieder da – aber als sinnvolle, beschriftete Lern-Diagramme, die das Konzept erklären.',
-    'Übungen prüfen Verstehen statt Auswendiglernen und erklären bei jeder Antwort das Warum.',
-    'Skizzen-Aufgaben zum Zuordnen sind entfernt; Diagramme dienen nur der Erklärung.',
-    'Tutor erklärt in kleinen Schritten und zeichnet auf Wunsch eine passende Skizze.'
-  ] },
-  { v: '0.13.2', title: 'Kurse überarbeitet', items: [
-    'Keine Skizzen-Übungen mehr – Skizzen dienen nur noch der Erklärung.',
-    'KI-Kurse erzeugen automatisch passende Karteikarten für den Karten-Tab.',
-    'Neuer Kurs jetzt über das Plus oben rechts.',
-    'Bestehende Kurse können Karteikarten nachträglich erzeugen.'
-  ] },
-  { v: '0.13.0', title: 'KI-Kurse & Tutor', items: [
+  { v: '0.13.0', title: 'KI-Kurse & sauberer Aufbau', items: [
     'Neuer Bereich „Kurse": Lernpfad aus eigenem Stoff (Text, TXT oder MD) per DeepSeek.',
-    'Lektionen mit Erklärkarten und Übungen (Multiple Choice, Richtig/Falsch, Lückentext).',
-    'Karteikarten werden automatisch mit erzeugt.',
-    'Herzen, XP, Sterne und Streak – wie in einer Lern-App.',
-    'Tutor „Frag deinen Stoff": Antworten nur aus deinem eigenen Material.',
-    'Eigener DeepSeek-API-Key mit Kostenlimit direkt in der App.'
+    'Didaktischer Aufbau: Lernziel pro Lektion, einfache Erklärungen, Beispiele, Merksätze und sinnvolle Lernskizzen.',
+    'Übungen (Multiple Choice, Richtig/Falsch, Lückentext) prüfen Verstehen und erklären das Warum.',
+    'Karteikarten werden automatisch für den Karten-Tab erzeugt.',
+    'Tutor „Frag deinen Stoff": erklärt in kleinen Schritten und zeichnet auf Wunsch eine Skizze.',
+    'Eigener DeepSeek-API-Key mit Kostenlimit direkt in der App.',
+    'Aufgeräumte Projektstruktur und stabiler Release-Prozess.'
   ] },
   { v: '0.12.0', title: 'Karteikarten & Lernen', items: [
     'Neuer Tab „Karten": Karteikarten mit Spaced Repetition (wie Anki).',

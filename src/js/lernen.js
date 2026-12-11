@@ -25,14 +25,6 @@
     return d[a.length][b.length];
   }
   const close = (a, b) => { a = norm(a); b = norm(b); return !!a && (a === b || (b.length >= 5 && lev(a, b) <= Math.floor(b.length * 0.2))); };
-  function hit(inp, pt) {
-    const n = norm(inp), tk = n.split(' ');
-    return String(pt).split('/').some(alt => {
-      alt = norm(alt); if (!alt) return false;
-      if (n.includes(alt)) return true;
-      return alt.split(' ').every(w => tk.some(t => close(t, w) || (w.length >= 5 && t.startsWith(w.slice(0, 5)))));
-    });
-  }
 
   // ---------- Kopf / Statistik ----------
   function statsRow() {
@@ -301,7 +293,7 @@
 
   function check() {
     if (!R || R.checked) return;
-    const it = R.items[R.pos]; let ok = false, sol = '', extra = '';
+    const it = R.items[R.pos]; let ok = false, sol = '';
     const v = $('ln-in')?.value || '';
     if (it.type === 'mc') {
       ok = it._o[R.sel]?.i === it.answer; sol = it.options[it.answer];
@@ -318,7 +310,7 @@
     f.replaceChildren(h('div', { className: 'ln-fi' },
       h('div', { className: 'ln-fm' },
         h('b', {}, ok ? '✓ Richtig! +10 XP' : '✗ Nicht ganz'),
-        ok ? null : h('div', {}, 'Lösung: ' + sol + extra),
+        ok ? null : h('div', {}, 'Lösung: ' + sol),
         it.explanation ? h('small', {}, it.explanation) : null),
       h('button', { className: 'btn', onclick: () => { if (R.hearts <= 0) return fail(); R.pos++; step(); } }, 'Weiter')));
     const bar = overlay().querySelector('.ln-bar i'); if (bar) bar.style.width = R.done / Math.max(1, R.total) * 100 + '%';

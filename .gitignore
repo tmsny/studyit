@@ -1,6 +1,9 @@
 /src-tauri/target
 /src-tauri/gen
 /src-tauri/node_modules
-build.log
-
+/session
 /dist
+build.log
+*.log
+.DS_Store
+Thumbs.db

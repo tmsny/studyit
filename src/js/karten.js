@@ -163,7 +163,7 @@
 
   // ---------- Import / Export ----------
   const loadScript = src => new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('Konnte ' + src + ' nicht laden')); document.head.append(s); });
-  const loadSql = async () => { if (!window.initSqlJs) await loadScript('sql-wasm.js'); return window.initSqlJs({ locateFile: f => f }); };
+  const loadSql = async () => { if (!window.initSqlJs) await loadScript('vendor/sql-wasm.js'); return window.initSqlJs({ locateFile: f => 'vendor/' + f }); };
   function importSheet(deckId) {
     const file = h('input', { type: 'file', accept: '.apkg,.txt,.csv,.tsv,.tab,text/plain,text/csv' }), paste = h('textarea', { rows: 4, placeholder: '… oder Text einfügen (eine Karte pro Zeile): Vorderseite ; Rückseite' });
     const sel = h('select', {}, h('option', { value: '' }, '— Neuer Stapel —'), sortedDecks().map(d => h('option', { value: d.id, selected: d.id === deckId }, d.name))), nname = h('input', { placeholder: 'Name des neuen Stapels' });

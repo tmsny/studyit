@@ -7,7 +7,7 @@ Alle Nutzer teilen sich **ein** Firebase-Projekt. Sie melden sich in der App nur
    - Empfohlen: unter *Einstellungen* den Schutz vor E-Mail-Enumeration aktivieren und eine Passwortrichtlinie (mind. 8 Zeichen) setzen.
 3. **Build → Firestore Database → Datenbank erstellen** → *Produktionsmodus* → Standort z. B. `eur3 (Europa)`.
 4. Tab **Regeln** öffnen, den Inhalt von `firestore.rules` einfügen und **Veröffentlichen**.
-5. **Projekteinstellungen (Zahnrad) → Allgemein → Deine Apps → Web-App (</>)** anlegen und die angezeigte Konfiguration in `src/firebase-config.js` eintragen (`apiKey`, `authDomain`, `projectId`, `appId`).
+5. **Projekteinstellungen (Zahnrad) → Allgemein → Deine Apps → Web-App (</>)** anlegen und die angezeigte Konfiguration in `src/js/firebase-config.js` eintragen (`apiKey`, `authDomain`, `projectId`, `appId`).
 6. App neu bauen/veröffentlichen. Nutzer: **Optionen → Cloud-Sync → Registrieren** bzw. **Anmelden**.
 
 ## Was synchronisiert wird

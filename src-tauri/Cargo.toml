@@ -1,6 +1,6 @@
 [package]
 name = "studyit"
-version = "0.13.4"
+version = "0.13.0"
 edition = "2021"
 
 [lib]
