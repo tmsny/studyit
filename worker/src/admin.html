@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>StudyIt Admin</title>
+<style>
+:root{--bg:#0d1b2a;--s1:#1b263b;--s2:#24344d;--pc:#415a77;--p:#e0e1dd;--fg:#e0e1dd;--mut:#778da9;--ln:#2f3f58;--blue:#1CB0F6;--green:#58CC02;--red:#ff6b6b;--yellow:#ffc800;--ease:cubic-bezier(.2,0,0,1)}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,"Segoe UI",Roboto,sans-serif}
+body{min-height:100vh}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+.hide{display:none!important}
+.mut{color:var(--mut)}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+.card{background:var(--s1);border:1px solid var(--ln);border-radius:24px 24px 24px 8px;padding:18px;margin-bottom:14px}
+h1,h2,h3{margin:0}
+.brand{display:flex;align-items:center;gap:10px;font-weight:900;letter-spacing:-.03em;font-size:1.15rem}
+.logo{width:34px;height:34px;border-radius:12px;background:linear-gradient(135deg,var(--blue),var(--green));display:grid;place-items:center;font-weight:900;color:#04121d}
+.top{position:sticky;top:0;z-index:20;background:rgba(13,27,42,.92);backdrop-filter:blur(10px);border-bottom:1px solid var(--ln)}
+.topin{display:flex;align-items:center;gap:12px;padding:12px 0;flex-wrap:wrap}
+.topin .right{margin-left:auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pill{display:inline-flex;align-items:center;gap:5px;padding:4px 11px;border-radius:9999px;background:var(--s2);font-size:.78rem;font-weight:700}
+.pill.ok{background:rgba(88,204,2,.18);color:#9be86a}
+.pill.warn{background:rgba(255,200,0,.16);color:#ffd75e}
+.pill.bad{background:rgba(255,107,107,.16);color:#ff9b9b}
+.btn{border:0;border-radius:9999px;padding:10px 18px;font-weight:700;background:var(--p);color:#0d1b2a;transition:transform .15s var(--ease),opacity .15s}
+.btn:active{transform:scale(.96)}
+.btn.ghost{background:transparent;color:var(--fg);box-shadow:inset 0 0 0 1px var(--ln)}
+.btn.tonal{background:var(--pc);color:var(--fg)}
+.btn.danger{background:var(--red);color:#2b0000}
+.btn.small{padding:6px 11px;font-size:.78rem}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+input,select,textarea{background:var(--s2);border:1px solid transparent;border-radius:14px;padding:10px 13px;outline:0;width:100%}
+input:focus,select:focus,textarea:focus{border-color:var(--blue)}
+label.check{display:flex;align-items:center;gap:9px;font-size:.9rem}
+label.check input{width:auto}
+.grid{display:grid;gap:14px}
+.stats{grid-template-columns:repeat(5,1fr)}
+.stat{background:var(--s1);border:1px solid var(--ln);border-radius:22px 22px 22px 8px;padding:16px}
+.stat .n{font-size:1.7rem;font-weight:900;line-height:1.1}
+.stat .l{color:var(--mut);font-size:.78rem;text-transform:uppercase;letter-spacing:.06em}
+.two{grid-template-columns:1.2fr .8fr}
+.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.row.between{justify-content:space-between}
+.field{margin:8px 0}
+.field label{display:block;font-size:.78rem;color:var(--mut);margin-bottom:4px;text-transform:uppercase;letter-spacing:.05em}
+.bar{height:10px;border-radius:9999px;background:var(--s2);overflow:hidden;min-width:90px}
+.bar i{display:block;height:100%;border-radius:9999px;background:linear-gradient(90deg,var(--blue),var(--green))}
+table{width:100%;border-collapse:collapse}
+th,td{padding:10px 8px;text-align:left;border-bottom:1px solid var(--ln);vertical-align:middle}
+th{font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);white-space:nowrap}
+tr:last-child td{border-bottom:0}
+.tablewrap{overflow-x:auto}
+.uid{font-size:.72rem;color:var(--mut);font-family:ui-monospace,Consolas,monospace;max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mail{font-weight:700}
+.status{font-size:.72rem;font-weight:800;padding:3px 9px;border-radius:9999px;text-transform:uppercase;letter-spacing:.04em}
+.status.active{background:rgba(88,204,2,.16);color:#9be86a}
+.status.disabled{background:rgba(255,200,0,.16);color:#ffd75e}
+.status.banned{background:rgba(255,107,107,.16);color:#ff9b9b}
+.status.deleted{background:rgba(119,141,169,.2);color:#b9c6d8}
+.actions{display:flex;gap:5px;flex-wrap:wrap}
+.bulk{position:sticky;bottom:12px;z-index:10;background:var(--s2);border:1px solid var(--ln);border-radius:18px;padding:10px 12px;margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.login{min-height:100vh;display:grid;place-items:center;padding:20px}
+.login .card{width:min(380px,100%);padding:26px}
+.login h1{font-size:2rem;margin-bottom:4px}
+.err{color:#ff9b9b;font-size:.85rem;min-height:18px;margin:8px 0 0}
+.toast{position:fixed;right:18px;bottom:18px;z-index:100;background:var(--pc);color:var(--fg);padding:11px 16px;border-radius:14px;font-weight:700;box-shadow:0 12px 40px #0008;opacity:0;transform:translateY(10px);transition:all .25s var(--ease);pointer-events:none}
+.toast.show{opacity:1;transform:none}
+.toast.bad{background:var(--red);color:#2b0000}
+.toast.ok{background:var(--green);color:#0b2600}
+.modal{position:fixed;inset:0;z-index:50;background:#0009;display:grid;place-items:center;padding:16px}
+.modal .card{width:min(620px,100%);max-height:92vh;overflow:auto;margin:0}
+.modal h2{font-size:1.3rem;margin-bottom:2px}
+.activity{display:flex;flex-direction:column;gap:0}
+.act{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--ln);font-size:.86rem}
+.act:last-child{border-bottom:0}
+.act .t{margin-left:auto;color:var(--mut);font-size:.75rem;white-space:nowrap}
+.notice{border-left:3px solid var(--yellow);background:rgba(255,200,0,.08);border-radius:10px;padding:10px 12px;margin:8px 0;font-size:.86rem}
+.empty{text-align:center;color:var(--mut);padding:26px 0}
+.hint{font-size:.75rem;color:var(--mut);margin-top:4px}
+@media(max-width:1000px){.stats{grid-template-columns:repeat(3,1fr)}.two{grid-template-columns:1fr}}
+@media(max-width:700px){.stats{grid-template-columns:repeat(2,1fr)}.topin{gap:8px}.topin .right{width:100%;margin-left:0}.tablewrap{margin:0 -18px;padding:0 18px}.actions .btn{font-size:.72rem}.mail{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}}
+</style>
+</head>
+<body>
+
+<div id="login" class="login">
+  <form class="card" id="login-form">
+    <div class="brand" style="margin-bottom:14px"><span class="logo">S</span> StudyIt Admin</div>
+    <h1>Anmelden</h1>
+    <p class="mut" style="margin-top:0">Nur für Administratoren.</p>
+    <div class="field"><label>Passwort</label><input id="login-pass" type="password" autocomplete="current-password" autofocus></div>
+    <button class="btn" style="width:100%;margin-top:8px" id="login-btn">Anmelden</button>
+    <p class="err" id="login-err"></p>
+  </form>
+</div>
+
+<div id="app" class="hide">
+  <div class="top"><div class="wrap topin">
+    <div class="brand"><span class="logo">S</span> StudyIt Admin</div>
+    <div class="right">
+      <span class="pill" id="service-pill">KI</span>
+      <button class="btn ghost small" id="refresh">Aktualisieren</button>
+      <button class="btn ghost small" id="logout">Abmelden</button>
+    </div>
+  </div></div>
+
+  <main class="wrap" style="padding-top:16px;padding-bottom:40px">
+    <div id="notice"></div>
+
+    <div class="grid stats" id="stats"></div>
+
+    <div class="grid two">
+      <div class="card">
+        <h2>KI-Service</h2>
+        <p class="mut" style="margin-top:0">Steuert alle KI-Anfragen der App.</p>
+        <div class="row" style="gap:18px">
+          <label class="check"><input type="checkbox" id="set-ai"> KI aktiv</label>
+          <label class="check"><input type="checkbox" id="set-maint"> Wartung</label>
+        </div>
+        <div class="field"><label>Wartungsnachricht</label><textarea id="set-maint-msg" rows="2" placeholder="StudyIt ist gerade in Wartung …"></textarea></div>
+        <div class="grid" style="grid-template-columns:1fr 1fr">
+          <div class="field"><label>Standard-Limit (Tokens)</label><input id="set-limit" type="number" min="1" step="1000"></div>
+          <div class="field"><label>Ankündigung für alle</label><input id="set-announce" placeholder="optional"></div>
+        </div>
+        <button class="btn" id="save-settings">Einstellungen speichern</button>
+        <p class="hint">Änderungen gelten sofort für neue KI-Anfragen.</p>
+      </div>
+      <div class="card">
+        <div class="row between"><h2>Letzte Aktivität</h2><span class="mut" style="font-size:.75rem">25 Einträge</span></div>
+        <div class="activity" id="activity"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="row between" style="margin-bottom:10px">
+        <h2>Benutzer</h2>
+        <div class="row">
+          <label class="check" style="font-size:.78rem"><input type="checkbox" id="auto"> Auto</label>
+          <a class="btn ghost small" href="/admin/api/export" style="text-decoration:none">CSV</a>
+        </div>
+      </div>
+      <div class="grid" style="grid-template-columns:1.4fr .8fr .9fr auto;gap:8px;align-items:end">
+        <div><label class="hint">Suche</label><input id="q" placeholder="E-Mail oder UID"></div>
+        <div><label class="hint">Status</label><select id="status"><option value="all">Alle (ohne gelöschte)</option><option value="active">Aktiv</option><option value="disabled">Deaktiviert</option><option value="banned">Gesperrt</option><option value="deleted">Gelöscht</option></select></div>
+        <div><label class="hint">Sortierung</label><select id="sort"><option value="last_seen">Zuletzt aktiv</option><option value="tokens">Tokens</option><option value="created_at">Erstellt</option><option value="email">E-Mail</option></select></div>
+        <button class="btn ghost small" id="dir" title="Richtung">↓</button>
+      </div>
+      <div class="tablewrap" style="margin-top:12px">
+        <table>
+          <thead><tr>
+            <th style="width:28px"><input type="checkbox" id="select-all" style="width:auto"></th>
+            <th>Nutzer</th><th>Status</th><th>Verbrauch</th><th>Zuletzt</th><th>Aktionen</th>
+          </tr></thead>
+          <tbody id="users"></tbody>
+        </table>
+      </div>
+      <div class="row between" style="margin-top:12px">
+        <span class="mut" id="pageinfo"></span>
+        <div class="row"><button class="btn ghost small" id="prev">‹</button><button class="btn ghost small" id="next">›</button></div>
+      </div>
+      <div class="bulk hide" id="bulk">
+        <b id="bulk-count"></b>
+        <button class="btn small tonal" data-bulk="add_budget">+ Budget</button>
+        <button class="btn small tonal" data-bulk="active">Aktivieren</button>
+        <button class="btn small tonal" data-bulk="disabled">Deaktivieren</button>
+        <button class="btn small danger" data-bulk="banned">Bannen</button>
+        <button class="btn small ghost" data-bulk="reset">Verbrauch zurücksetzen</button>
+        <button class="btn small danger" data-bulk="delete">Löschen</button>
+      </div>
+    </div>
+  </main>
+</div>
+
+<div id="modal" class="modal hide"></div>
+<div id="toast" class="toast"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = n => Number(n || 0).toLocaleString('de-DE');
+const dt = t => t ? new Date(t).toLocaleString('de-DE', {day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}) : '—';
+const short = s => s && s.length > 14 ? s.slice(0, 10) + '…' + s.slice(-4) : (s || '');
+const S = { users: [], page: 1, pages: 1, total: 0, q: '', status: 'all', sort: 'last_seen', dir: 'desc', selected: new Set(), settings: {}, stats: {}, auto: false, timer: null, current: null };
+
+function toast(msg, kind) {
+  const t = $('toast'); t.textContent = msg; t.className = 'toast show ' + (kind || '');
+  clearTimeout(t._h); t._h = setTimeout(() => t.className = 'toast ' + (kind || ''), 2800);
+}
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, {
+    credentials: 'same-origin',
+    ...opts,
+    headers: { 'Content-Type': 'application/json', 'X-Admin': '1', ...(opts.headers || {}) }
+  });
+  if (res.status === 401) { showLogin(); throw new Error('Bitte anmelden.'); }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.message || data.error || ('HTTP ' + res.status));
+  return data;
+}
+
+function showLogin() { $('login').classList.remove('hide'); $('app').classList.add('hide'); $('login-pass').focus(); }
+function showApp() { $('login').classList.add('hide'); $('app').classList.remove('hide'); }
+
+async function boot() {
+  try { await api('/admin/api/me'); showApp(); await refreshAll(); }
+  catch { showLogin(); }
+}
+
+async function refreshAll() {
+  try {
+    const ov = await api('/admin/api/overview');
+    S.settings = ov.settings; S.stats = ov.stats;
+    renderStats(); renderService(); renderActivity(ov.activity);
+    await loadUsers();
+  } catch (e) { toast(e.message, 'bad'); }
+}
+
+function renderStats() {
+  const s = S.stats;
+  const cards = [
+    ['Benutzer', fmt(s.users)], ['Aktiv (24 h)', fmt(s.online)], ['Gesperrt', fmt(s.blocked)],
+    ['Tokens gesamt', fmt(s.tokens)], ['KI-Service', s ? (S.settings.maintenance ? 'Wartung' : (S.settings.ai_enabled ? 'Online' : 'Aus')) : '—']
+  ];
+  $('stats').innerHTML = cards.map(([l, n]) => `<div class="stat"><div class="n">${esc(n)}</div><div class="l">${esc(l)}</div></div>`).join('');
+  const on = S.settings.ai_enabled && !S.settings.maintenance;
+  $('service-pill').textContent = S.settings.maintenance ? 'Wartung' : (on ? 'KI online' : 'KI aus');
+  $('service-pill').className = 'pill ' + (S.settings.maintenance ? 'warn' : (on ? 'ok' : 'bad'));
+  const notices = [];
+  if (S.settings.maintenance) notices.push(`Wartungsmodus aktiv${S.settings.maintenance_message ? ': ' + esc(S.settings.maintenance_message) : ''}`);
+  if (!S.settings.ai_enabled) notices.push('KI-Anfragen sind deaktiviert.');
+  $('notice').innerHTML = notices.map(n => `<div class="notice">${n}</div>`).join('');
+}
+
+function renderService() {
+  $('set-ai').checked = !!S.settings.ai_enabled;
+  $('set-maint').checked = !!S.settings.maintenance;
+  $('set-maint-msg').value = S.settings.maintenance_message || '';
+  $('set-limit').value = S.settings.default_limit || 80000;
+  $('set-announce').value = S.settings.announcement || '';
+}
+
+function renderActivity(list) {
+  if (!list || !list.length) { $('activity').innerHTML = '<div class="empty">Noch keine KI-Anfragen.</div>'; return; }
+  $('activity').innerHTML = list.map(a => `<div class="act"><span>${esc(a.email || short(a.uid))}</span><span class="pill">${fmt(a.tokens)} Tok</span><span class="t">${esc(dt(a.ts))}</span></div>`).join('');
+}
+
+function statusBadge(s) {
+  const label = { active: 'Aktiv', disabled: 'Deaktiviert', banned: 'Gesperrt', deleted: 'Gelöscht' }[s] || s;
+  return `<span class="status ${esc(s)}">${esc(label)}</span>`;
+}
+
+async function loadUsers() {
+  const p = new URLSearchParams({ q: S.q, status: S.status, sort: S.sort, dir: S.dir, page: S.page });
+  const data = await api('/admin/api/users?' + p);
+  S.users = data.users; S.pages = data.pages; S.total = data.total;
+  renderUsers();
+}
+
+function renderUsers() {
+  const rows = S.users.map(u => {
+    const checked = S.selected.has(u.uid) ? 'checked' : '';
+    const color = u.percent >= 100 ? 'var(--red)' : '';
+    return `<tr>
+      <td><input type="checkbox" data-pick="${esc(u.uid)}" ${checked} style="width:auto"></td>
+      <td><span class="mail">${esc(u.email || '—')}</span><span class="uid">${esc(short(u.uid))}</span></td>
+      <td>${statusBadge(u.status)}</td>
+      <td><div class="row" style="gap:7px"><div class="bar" style="flex:1"><i style="width:${Math.min(100, u.percent)}%;${color ? 'background:' + color : ''}"></i></div><span style="font-size:.78rem;white-space:nowrap">${fmt(u.tokens)} / ${fmt(u.limit)}</span></div><span class="mut" style="font-size:.72rem">${u.percent} %</span></td>
+      <td style="font-size:.8rem">${esc(dt(u.last_seen))}</td>
+      <td><div class="actions"><button class="btn small tonal" data-edit="${esc(u.uid)}">Details</button><button class="btn small ghost" data-budget="${esc(u.uid)}">+10k</button>${u.status === 'banned' ? `<button class="btn small" data-status="active" data-uid="${esc(u.uid)}">Entsperren</button>` : `<button class="btn small danger" data-status="banned" data-uid="${esc(u.uid)}">Bannen</button>`}</div></td>
+    </tr>`;
+  }).join('');
+  $('users').innerHTML = rows || '<tr><td colspan="6"><div class="empty">Keine Nutzer gefunden.</div></td></tr>';
+  $('pageinfo').textContent = `${S.total} Nutzer · Seite ${S.page} / ${S.pages}`;
+  $('select-all').checked = S.users.length > 0 && S.users.every(u => S.selected.has(u.uid));
+  renderBulk();
+}
+
+function renderBulk() {
+  const n = S.selected.size;
+  $('bulk').classList.toggle('hide', n === 0);
+  $('bulk-count').textContent = n + ' ausgewählt';
+}
+
+function openModal(uid) {
+  const u = S.users.find(x => x.uid === uid);
+  if (!u) return;
+  S.current = u;
+  const limitVal = u.limit_override == null ? '' : u.limit_override;
+  $('modal').innerHTML = `<div class="card" onclick="event.stopPropagation()">
+    <div class="row between"><div><h2>${esc(u.email || 'Nutzer')}</h2><div class="uid">${esc(u.uid)}</div></div>${statusBadge(u.status)}</div>
+    <div class="row" style="margin:12px 0"><span class="pill">${fmt(u.tokens)} Tokens</span><span class="pill">${u.percent} %</span><span class="pill">Limit ${fmt(u.limit)}</span></div>
+    <div class="grid" style="grid-template-columns:1fr 1fr">
+      <div class="field"><label>Status</label><select id="m-status"><option value="active" ${u.status==='active'?'selected':''}>Aktiv</option><option value="disabled" ${u.status==='disabled'?'selected':''}>Deaktiviert</option><option value="banned" ${u.status==='banned'?'selected':''}>Gesperrt</option><option value="deleted" ${u.status==='deleted'?'selected':''}>Gelöscht</option></select></div>
+      <div class="field"><label>Limit (leer = Standard)</label><input id="m-limit" type="number" min="0" step="1000" value="${esc(limitVal)}"></div>
+    </div>
+    <div class="field"><label>Nachricht an den Nutzer</label><textarea id="m-msg" rows="2" placeholder="z. B. Grund der Sperre">${esc(u.message)}</textarea></div>
+    <div class="field"><label>Interne Notiz</label><input id="m-note" value="${esc(u.note)}" placeholder="nur für Admins"></div>
+    <div class="row" style="margin-top:6px">
+      <button class="btn small tonal" id="m-add10">+10.000</button>
+      <button class="btn small tonal" id="m-add50">+50.000</button>
+      <button class="btn small ghost" id="m-reset">Verbrauch zurücksetzen</button>
+      <button class="btn small danger" id="m-delete" style="margin-left:auto">Endgültig löschen</button>
+    </div>
+    <div class="row" style="margin-top:14px"><button class="btn" id="m-save">Speichern</button><button class="btn ghost" id="m-close">Schließen</button></div>
+    <p class="hint">Erstellt: ${esc(dt(u.created_at))} · Zuletzt: ${esc(dt(u.last_seen))}</p>
+  </div>`;
+  $('modal').classList.remove('hide');
+  $('m-close').onclick = closeModal;
+  $('m-save').onclick = async () => {
+    try {
+      await api('/admin/api/users/' + encodeURIComponent(uid), { method: 'PATCH', body: JSON.stringify({
+        status: $('m-status').value, limit_override: $('m-limit').value === '' ? null : Number($('m-limit').value),
+        message: $('m-msg').value, note: $('m-note').value
+      })});
+      toast('Gespeichert', 'ok'); closeModal(); await refreshAll();
+    } catch (e) { toast(e.message, 'bad'); }
+  };
+  $('m-add10').onclick = () => budget(uid, 10000);
+  $('m-add50').onclick = () => budget(uid, 50000);
+  $('m-reset').onclick = () => changeUser(uid, { reset: true }, 'Verbrauch zurückgesetzt');
+  $('m-delete').onclick = () => deleteUser(uid);
+}
+function closeModal() { $('modal').classList.add('hide'); $('modal').innerHTML = ''; S.current = null; }
+
+async function budget(uid, add) {
+  try { await api('/admin/api/users/' + encodeURIComponent(uid), { method: 'PATCH', body: JSON.stringify({ add_budget: add }) }); toast(`+${fmt(add)} Budget`, 'ok'); closeModal(); await refreshAll(); }
+  catch (e) { toast(e.message, 'bad'); }
+}
+async function changeUser(uid, body, msg) {
+  try { await api('/admin/api/users/' + encodeURIComponent(uid), { method: 'PATCH', body: JSON.stringify(body) }); toast(msg || 'Gespeichert', 'ok'); closeModal(); await refreshAll(); }
+  catch (e) { toast(e.message, 'bad'); }
+}
+async function deleteUser(uid) {
+  if (!confirm('Diesen Nutzer endgültig löschen? Die Firebase-Anmeldung bleibt bestehen, der KI-Zugang wird entfernt.')) return;
+  try { await api('/admin/api/users/' + encodeURIComponent(uid), { method: 'DELETE' }); toast('Gelöscht', 'ok'); closeModal(); await refreshAll(); }
+  catch (e) { toast(e.message, 'bad'); }
+}
+
+async function saveSettings() {
+  try {
+    const data = await api('/admin/api/settings', { method: 'POST', body: JSON.stringify({
+      ai_enabled: $('set-ai').checked, maintenance: $('set-maint').checked,
+      maintenance_message: $('set-maint-msg').value, default_limit: Number($('set-limit').value) || 80000,
+      announcement: $('set-announce').value
+    })});
+    S.settings = data.settings; renderStats(); renderService(); toast('Einstellungen gespeichert', 'ok');
+  } catch (e) { toast(e.message, 'bad'); }
+}
+
+async function bulk(action) {
+  const uids = [...S.selected];
+  if (!uids.length) return;
+  let value = 0;
+  if (action === 'add_budget') { value = Number(prompt('Budget hinzufügen (Tokens):', '10000')); if (!Number.isFinite(value) || value <= 0) return; }
+  if (action === 'delete' && !confirm(`${uids.length} Nutzer endgültig löschen?`)) return;
+  if (action === 'banned' && !confirm(`${uids.length} Nutzer bannen?`)) return;
+  try {
+    const r = await api('/admin/api/bulk', { method: 'POST', body: JSON.stringify({ uids, action, value }) });
+    toast(`${r.updated} aktualisiert`, 'ok'); S.selected.clear(); await refreshAll();
+  } catch (e) { toast(e.message, 'bad'); }
+}
+
+// Events
+$('login-form').onsubmit = async e => {
+  e.preventDefault(); $('login-err').textContent = '';
+  $('login-btn').disabled = true;
+  try {
+    await api('/admin/api/login', { method: 'POST', body: JSON.stringify({ password: $('login-pass').value }) });
+    $('login-pass').value = ''; showApp(); await refreshAll();
+  } catch (err) { $('login-err').textContent = err.message; }
+  finally { $('login-btn').disabled = false; }
+};
+$('logout').onclick = async () => { try { await api('/admin/api/logout', { method: 'POST' }); } catch {} showLogin(); };
+$('refresh').onclick = refreshAll;
+$('save-settings').onclick = saveSettings;
+$('q').oninput = () => { clearTimeout(S._q); S._q = setTimeout(() => { S.q = $('q').value.trim(); S.page = 1; loadUsers().catch(e => toast(e.message, 'bad')); }, 250); };
+$('status').onchange = () => { S.status = $('status').value; S.page = 1; loadUsers().catch(e => toast(e.message, 'bad')); };
+$('sort').onchange = () => { S.sort = $('sort').value; loadUsers().catch(e => toast(e.message, 'bad')); };
+$('dir').onclick = () => { S.dir = S.dir === 'desc' ? 'asc' : 'desc'; $('dir').textContent = S.dir === 'desc' ? '↓' : '↑'; loadUsers().catch(e => toast(e.message, 'bad')); };
+$('prev').onclick = () => { if (S.page > 1) { S.page--; loadUsers().catch(e => toast(e.message, 'bad')); } };
+$('next').onclick = () => { if (S.page < S.pages) { S.page++; loadUsers().catch(e => toast(e.message, 'bad')); } };
+$('select-all').onchange = e => { S.users.forEach(u => e.target.checked ? S.selected.add(u.uid) : S.selected.delete(u.uid)); renderUsers(); };
+$('auto').onchange = e => { S.auto = e.target.checked; clearInterval(S.timer); if (S.auto) S.timer = setInterval(() => { if ($('app').classList.contains('hide') || !$('modal').classList.contains('hide')) return; refreshAll(); }, 20000); };
+$('users').onclick = e => {
+  const t = e.target.closest('button'); if (!t) return;
+  if (t.dataset.edit) return openModal(t.dataset.edit);
+  if (t.dataset.budget) return budget(t.dataset.budget, 10000);
+  if (t.dataset.status) return changeUser(t.dataset.uid, { status: t.dataset.status }, 'Status geändert');
+};
+$('users').onchange = e => { const c = e.target.closest('input[data-pick]'); if (!c) return; c.checked ? S.selected.add(c.dataset.pick) : S.selected.delete(c.dataset.pick); renderBulk(); };
+document.querySelectorAll('[data-bulk]').forEach(b => b.onclick = () => bulk(b.dataset.bulk));
+$('modal').onclick = e => { if (e.target === $('modal')) closeModal(); };
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+
+boot();
+</script>
+</body>
+</html>
