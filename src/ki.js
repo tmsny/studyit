@@ -32,6 +32,9 @@
     if (!C.key) throw new Error('Kein DeepSeek-API-Key hinterlegt. Trage ihn oben unter „KI-Zugang“ ein.');
     if (full()) throw new Error(`Kostenlimit von ${C.limit} $ erreicht – neue KI-Anfragen sind gesperrt. Bereits erstellte Kurse bleiben nutzbar.`);
     if (!invoke) throw new Error('KI ist nur in der App verfügbar.');
+    if (opts.json && !messages.some(m => /json/i.test(String(m.content || '')))) {
+      messages = [...messages, { role: 'system', content: 'Antworte ausschließlich als gültiges JSON.' }];
+    }
     const r = await invoke('ai_chat', {
       req: {
         key: C.key,
@@ -122,7 +125,7 @@
     text = String(text || '').trim();
     n = Math.min(Math.max(parseInt(n, 10) || 3, 3), 4);
     if (text.length < 200) throw new Error('Zu wenig Stoff (mindestens 200 Zeichen).');
-    const sys = `Du bist ein erfahrener Nachhilfelehrer und Lerncoach. Baue aus dem Stoff einen Lernpfad, der einem Schüler das Thema wirklich erklärt – nicht nur Fakten abfragt. `
+    const sys = `Antworte ausschließlich als json. Du bist ein erfahrener Nachhilfelehrer und Lerncoach. Baue aus dem Stoff einen Lernpfad, der einem Schüler das Thema wirklich erklärt – nicht nur Fakten abfragt. `
       + `Prinzipien: einfach erklären, kurze Sätze, Alltagssprache; Fachbegriffe beim ersten Mal erklären; Ursache → Wirkung zeigen; konkrete Beispiele und Analogien; vom Einfachen zum Schweren; jede Lektion baut auf der vorherigen auf; nur Fakten aus dem Stoff, nichts erfinden. `
       + `Sprache: Deutsch, wenn der Stoff deutsch ist. Schema: ${SCHEMA} `
       + `Genau ${n} Lektionen. Pro Lektion: goal (1 Satz Lernziel), 2–3 Erklärkarten (title, text mit 2–3 einfachen Sätzen, key = Merksatz in einem Satz, svg = sinnvolle Lernskizze), `

@@ -69,6 +69,10 @@ function setChannel(ch) {
 }
 // ---------- Changelog ----------
 const CHANGELOG = [
+  { v: '0.13.4', title: 'Fehlerbehebung', items: [
+    'Lernpfad-Erzeugung funktioniert wieder – die JSON-Anfrage an DeepSeek war unvollständig.',
+    'Fehlermeldungen der KI sind jetzt kurz und lesbar.'
+  ] },
   { v: '0.13.3', title: 'Schlauer lernen', items: [
     'Kurse sind didaktisch aufgebaut: Lernziel pro Lektion, einfache Erklärungen, Beispiele und Merksätze.',
     'Skizzen sind wieder da – aber als sinnvolle, beschriftete Lern-Diagramme, die das Konzept erklären.',

@@ -145,8 +145,10 @@ async fn ai_chat(req: AiReq) -> Result<Value, String> {
     let status = res.status();
     let text = res.text().await.map_err(|e| e.to_string())?;
     if !status.is_success() {
-        let short: String = text.chars().take(300).collect();
-        return Err(format!("DeepSeek HTTP {}: {}", status.as_u16(), short));
+        let msg = serde_json::from_str::<Value>(&text).ok()
+            .and_then(|v| v["error"]["message"].as_str().map(|s| s.to_string()))
+            .unwrap_or_else(|| text.chars().take(300).collect());
+        return Err(format!("DeepSeek: {}", msg));
     }
     let v: Value = serde_json::from_str(&text).map_err(|e| format!("Ungültige Antwort: {}", e))?;
     let content = v["choices"][0]["message"]["content"].as_str().unwrap_or("").to_string();
