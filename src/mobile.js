@@ -16,6 +16,7 @@
     ['plan', picon('plan'), 'Lernplan']
   ];
   const EXTRA = [
+    ['cards', picon('cards'), 'Karten'],
     ['cal', picon('cal'), 'Kalender'],
     ['msg', picon('msg'), 'Post'],
     ['abs', picon('abs'), 'Absenzen'],

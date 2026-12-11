@@ -1,0 +1,23 @@
+/* v0.12 Karten – nutzt die vorhandenen Karten, Pills und Segmente */
+.kc{min-height:190px;display:flex;flex-direction:column;justify-content:center;text-align:center;font-size:1.25rem;line-height:1.5;padding:26px 20px}
+.kc h2{font-size:1.4rem}
+.kc .rich p{white-space:pre-wrap;margin:0 0 10px}.kc .rich b{color:var(--p)}
+.kc .ans{border-top:1px solid var(--ln);margin-top:18px;padding-top:18px}
+.kbig{width:100%;padding:16px;font-size:1.05rem}
+.kgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+.kgrid button{display:flex;flex-direction:column;align-items:center;gap:2px;border:0;border-radius:22px;padding:12px 4px;font:inherit;font-weight:800;cursor:pointer;transition:transform .2s var(--ease)}
+.kgrid button:active{transform:scale(.94)}.kgrid small{font-weight:600;opacity:.75;font-size:.72rem}
+.kgrid .k1{background:var(--er);color:#2b0000}.kgrid .k2{background:var(--s2);color:var(--fg)}.kgrid .k3{background:var(--pc);color:var(--fg)}.kgrid .k4{background:var(--p);color:var(--onp)}
+.kcl{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:62vw}
+@media(min-width:840px){.kcl{max-width:520px}}
+#main{align-self:start}
+
+/* Mobile: kompakte Karten-Ansicht */
+@media(max-width:700px){
+  .kc{min-height:170px;padding:20px 14px;font-size:1.15rem}
+  .kc h2{font-size:1.25rem}
+  .kgrid{gap:6px}
+  .kgrid button{padding:10px 2px;border-radius:18px}
+  .kgrid small{font-size:.66rem}
+  .kcl{max-width:70vw}
+}

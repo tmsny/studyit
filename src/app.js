@@ -69,6 +69,13 @@ function setChannel(ch) {
 }
 // ---------- Changelog ----------
 const CHANGELOG = [
+  { v: '0.12.0', title: 'Karteikarten & Lernen', items: [
+    'Neuer Tab „Karten": Karteikarten mit Spaced Repetition (wie Anki).',
+    'Karten erstellen, bearbeiten und durchsuchen – auch Lückentext und umgekehrte Karten.',
+    'Import aus Anki (.apkg, .txt), CSV und Text; Export für Anki.',
+    'Karten und Lernstand werden offline gespeichert und per Cloud-Sync abgeglichen.',
+    'Dashboard-Karte zeigt, wie viele Karten heute warten.'
+  ] },
   { v: '0.11.1', title: 'Updates & Android', items: [
     'Updater funktioniert jetzt auf Windows und Android.',
     'Android: Update-Prüfung mit Direkt-Download der neuen APK.',

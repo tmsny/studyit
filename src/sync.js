@@ -13,6 +13,10 @@
   const devNum = parseInt(st.dev.slice(0, 3), 16) % 1000;
   const tick = () => (st.db.hlc = Math.max(st.db.hlc + 1, Date.now() * 1000 + devNum));      // eindeutig pro Gerät, nur steigend
   let user = null, unsub = null, state = 'idle', lastErr = '', writes = 0;
+  const h32 = s => { let x = 0x811c9dc5; for (let i = 0; i < s.length; i++) { x ^= s.charCodeAt(i); x = Math.imul(x, 16777619) >>> 0; } return x.toString(36); };
+  const isCardId = id => id[1] === '/' && (id[0] === 'c' || id[0] === 'd');       // Karten/Stapel: Inhalt liegt in IndexedDB, hier nur Prüfsumme
+  const CARDS = () => (window.studyitCards && window.studyitCards.ready ? window.studyitCards : null);
+  let cardsRev = -1;
   const docId = id => 'r' + btoa(unescape(encodeURIComponent(id))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
   // ---------- Lokale Daten <-> Datensätze ----------
@@ -34,6 +38,7 @@
   }
   const T5 = /^\d\d:\d\d$/, isWin = v => v && T5.test(v.from) && T5.test(v.to);
   const valid = (id, v) => {                                               // Plausibilitätsprüfung (Schutz vor kaputten Daten)
+    if (isCardId(id)) return !!(window.studyitCards && window.studyitCards.validate(id, v));
     const [a, b] = id.split('/');
     if (a === 's') return b === 'abbr' ? typeof v === 'string' && v.length <= 8 : b === 'theme' ? !!THEMES[v] : b === 'mode' ? v === 'dark' || v === 'light' : b === 'round' ? ['none', 'half', 'int'].includes(v) : (typeof v === 'number' || typeof v === 'string') && String(v).length <= 12;
     if (a === 'hw') return typeof v === 'boolean';
@@ -49,6 +54,7 @@
   function applyOne(id, v, del) {                                          // Rückgabe: geänderter Bereich oder null
     const p = id.split('/'), rest = p.slice(2).join('/');
     if (!del && !valid(id, v)) return null;
+    if (isCardId(id)) return window.studyitCards ? window.studyitCards.applyRemote(id, v, del) : null;
     if (p[0] === 's') { if (p[1] === 'abbr') { S.abbr ||= {}; if (del) delete S.abbr[rest]; else S.abbr[rest] = v; } else if (!del && S_KEYS.includes(p[1])) S[p[1]] = v; else return null; return 's'; }
     if (p[0] === 'hw') { const loc = ls('si.hw', {}), k = p.slice(1).join('/'); if (del) delete loc[k]; else loc[k] = v; save('si.hw', loc); return 'hw'; }
     const P = LPo(); if (!P || p[0] !== 'lp') return null;
@@ -72,7 +78,13 @@
     const f = flatten(); if (!f) return false;
     const recs = st.db.recs; let ch = false;
     for (const [id, v] of Object.entries(f)) { const r = recs[id]; if (!r || r.del || JSON.stringify(r.v) !== JSON.stringify(v)) { recs[id] = { v, ts: tick(), dev: st.dev, dirty: true }; ch = true; } }
-    for (const [id, r] of Object.entries(recs)) if (!(id in f) && !r.del) { recs[id] = { v: null, del: true, ts: tick(), dev: st.dev, dirty: true }; ch = true; }
+    for (const [id, r] of Object.entries(recs)) if (!isCardId(id) && !(id in f) && !r.del) { recs[id] = { v: null, del: true, ts: tick(), dev: st.dev, dirty: true }; ch = true; }
+    const C = CARDS();
+    if (C && C.rev !== cardsRev) {                                          // Karten nur prüfen, wenn sich etwas geändert hat
+      cardsRev = C.rev; const fc = C.flatten();
+      for (const [id, v] of Object.entries(fc)) { const hh = h32(JSON.stringify(v)), r = recs[id]; if (!r || r.del || r.h !== hh) { recs[id] = { h: hh, ts: tick(), dev: st.dev, dirty: true }; ch = true; } }
+      for (const [id, r] of Object.entries(recs)) if (isCardId(id) && !(id in fc) && !r.del) { recs[id] = { h: '', del: true, ts: tick(), dev: st.dev, dirty: true }; ch = true; }
+    }
     if (ch) persist();
     return ch;
   }
@@ -81,8 +93,11 @@
     let sent = 0;
     for (const [id, r] of Object.entries(st.db.recs)) {
       if (!r.dirty) continue;
-      delete r.dirty; sent++;                                              // Firestore hält die Warteschlange dauerhaft (auch offline / nach Neustart)
-      FB.write(user.uid, docId(id), { id, v: JSON.stringify(r.v ?? null), del: !!r.del, ts: r.ts, dev: r.dev || st.dev })
+      delete r.dirty; sent++;
+      let val = r.v ?? null, del = !!r.del;
+      if (isCardId(id) && !del) { const C = window.studyitCards; val = C ? C.value(id) : null; if (val === null) del = true; }
+                                                   // Firestore hält die Warteschlange dauerhaft (auch offline / nach Neustart)
+      FB.write(user.uid, docId(id), { id, v: JSON.stringify(val ?? null), del, ts: r.ts, dev: r.dev || st.dev })
         .catch(e => { if (e && e.code !== 'permission-denied') { lastErr = String(e.code || e.message || e); setState('error', lastErr); } });   // permission-denied = Server hat Neueres -> kommt per Listener
     }
     if (!sent) return;
@@ -98,7 +113,8 @@
     let k = null; try { k = applyOne(d.id, v, !!d.del); } catch { }
     if (k === null && !d.del) return;
     if (k) kinds.add(k);
-    st.db.recs[d.id] = { v: d.del ? null : v, del: !!d.del, ts: d.ts, dev: d.dev || '' };
+    if (isCardId(d.id)) { const C = window.studyitCards, cur = d.del || !C ? null : C.value(d.id); st.db.recs[d.id] = { h: cur ? h32(JSON.stringify(cur)) : '', del: !!d.del, ts: d.ts, dev: d.dev || '' }; }
+    else st.db.recs[d.id] = { v: d.del ? null : v, del: !!d.del, ts: d.ts, dev: d.dev || '' };
   }
   function onSnap(changes, meta) {
     const kinds = new Set();
@@ -109,14 +125,14 @@
   }
 
   // ---------- Anzeige / Zustand ----------
-  const relevant = new Set(['plan', 'hw', 'home', 'set', 'grades', 'cal', 'abs', 'msg']);
+  const relevant = new Set(['plan', 'hw', 'home', 'set', 'grades', 'cal', 'abs', 'msg', 'cards']);
   const typing = () => { const a = document.activeElement; return a && ['INPUT', 'SELECT', 'TEXTAREA'].includes(a.tagName); };
   function refreshUI(kinds) {
     if (!kinds.size) return;
     if (kinds.has('s') && typeof applyTheme === 'function') applyTheme();
     if (kinds.has('s')) save('si.settings', S);
     if (kinds.has('lp')) save('si.lp', LPo());
-    if (relevant.has(view) && !typing() && !$('sheet').open) go(view);
+    if (relevant.has(view) && !typing() && !$('sheet').open && !(view === 'cards' && window.studyitCards && window.studyitCards.busy())) go(view);
   }
   function setState(s, e) {
     state = s; lastErr = e || '';
@@ -130,10 +146,15 @@
     user = u;
     if (!u) { setState('idle'); return; }
     if (st.uid !== u.uid) {                                                // anderes Konto auf diesem Gerät: frisch aufsetzen, Cloud gewinnt bei Konflikten
-      st.uid = u.uid; st.db = { recs: {}, hlc: 0 };
-      const f = flatten() || {};
-      for (const [id, v] of Object.entries(f)) st.db.recs[id] = { v, ts: 1, dev: st.dev, dirty: true };
-      persist();
+      st.uid = u.uid; st.db = { recs: {}, hlc: 0 }; cardsRev = -1; persist();
+      const seed = () => {                                                 // lokale Daten einspielen (älter als alles in der Cloud -> Cloud gewinnt)
+        if (!user || user.uid !== st.uid) return;
+        const f = flatten() || {}, C = CARDS(), fc = C ? C.flatten() : {};
+        for (const [id, v] of Object.entries(f)) if (!st.db.recs[id]) st.db.recs[id] = { v, ts: 1, dev: st.dev, dirty: true };
+        for (const [id, v] of Object.entries(fc)) if (!st.db.recs[id]) st.db.recs[id] = { h: h32(JSON.stringify(v)), ts: 1, dev: st.dev, dirty: true };
+        cardsRev = C ? C.rev : -1; persist(); pushDirty();
+      };
+      if (window.studyitCards && !window.studyitCards.ready) window.studyitCards.whenReady().then(seed); else seed();
     }
     setState('syncing');
     unsub = FB.listen(u.uid, onSnap, e => setState('error', String((e && (e.code || e.message)) || e)));
@@ -183,8 +204,9 @@
   const _sr = V.set.render;
   V.set.render = (...a) => { const n = _sr(...a), i = n.findIndex(x => x && x.textContent && x.textContent.startsWith('Account & Sync')); n.splice(i >= 0 ? i + 1 : Math.max(0, n.length - 1), 0, card()); return n; };
 
-  // ---------- Wiederverbinden, Takt ----------
-  const netState = () => { };
+  // ---------- Offline-Anzeige, Wiederverbinden, Takt ----------
+  const net = document.createElement('div'); net.id = 'net'; net.textContent = '⚡ Offline'; document.body.append(net);
+  const netState = () => net.classList.toggle('show', !navigator.onLine);
   window.addEventListener('offline', () => { netState(); if (user) setState('offline'); });
   window.addEventListener('online', async () => {
     netState();

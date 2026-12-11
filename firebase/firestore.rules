@@ -8,7 +8,7 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['id', 'v', 'del', 'ts', 'dev'])
         && request.resource.data.keys().hasAll(['id', 'v', 'del', 'ts', 'dev'])
         && request.resource.data.id is string && request.resource.data.id.size() <= 300
-        && request.resource.data.v is string && request.resource.data.v.size() <= 4000
+        && request.resource.data.v is string && request.resource.data.v.size() <= 8000
         && request.resource.data.del is bool
         && request.resource.data.ts is int
         && request.resource.data.dev is string && request.resource.data.dev.size() <= 24

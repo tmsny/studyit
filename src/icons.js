@@ -4,6 +4,7 @@ const PICONS = {
   grades: '<path d="M4 19V5"/><path d="M4 19h16"/><path d="m7 15 3-4 3 2 4-6"/>',
   hw: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="m8 12 2.5 2.5L16 9"/>',
   plan: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/><path d="M7 14h4M7 17h7"/>',
+  cards: '<rect x="7" y="3" width="14" height="18" rx="3"/><path d="M4 7v11a3 3 0 0 0 3 3h9"/><path d="M11 8h6M11 12h6M11 16h4"/>',
   cal: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/><path d="M7 14h3M13 14h4M7 17h3"/>',
   msg: '<path d="M4 5h16v12H7l-3 3z"/>',
   abs: '<path d="M12 3 3 20h18z"/><path d="M12 9v4M12 16h.01"/>',
