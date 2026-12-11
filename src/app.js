@@ -69,6 +69,13 @@ function setChannel(ch) {
 }
 // ---------- Changelog ----------
 const CHANGELOG = [
+  { v: '0.13.0', title: 'KI-Kurse & Tutor', items: [
+    'Neuer Bereich „Kurse": Lernpfad aus eigenem Stoff (Text, TXT oder MD) per DeepSeek.',
+    'Lektionen mit Erklärkarten, Skizzen und Übungen (Multiple Choice, Richtig/Falsch, Lückentext, Skizze schreiben).',
+    'Herzen, XP, Sterne und Streak – wie in einer Lern-App.',
+    'Tutor „Frag deinen Stoff": Antworten und Skizzen nur aus deinem eigenen Material.',
+    'Eigener DeepSeek-API-Key mit Kostenlimit direkt in der App.'
+  ] },
   { v: '0.12.0', title: 'Karteikarten & Lernen', items: [
     'Neuer Tab „Karten": Karteikarten mit Spaced Repetition (wie Anki).',
     'Karten erstellen, bearbeiten und durchsuchen – auch Lückentext und umgekehrte Karten.',

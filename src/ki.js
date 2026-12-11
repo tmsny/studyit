@@ -1,0 +1,182 @@
+// KI-Kurse: DeepSeek-Anbindung, Lernpfad-Generierung, Tutor-Suche.
+// Portiert aus dem Studity-Projekt (Dokumente/Studyti/studity-web), an StudyIt angepasst.
+(() => {
+  const invoke = window.__TAURI__?.core?.invoke;
+  const DEF = { key: '', limit: 0.03, spent: 0, calls: 0, tokens: 0, model: 'deepseek-chat', base: 'https://api.deepseek.com' };
+  let C = Object.assign({}, DEF, ls('si.ai', {}));
+  const PRICE_IN = 0.28, PRICE_OUT = 0.42;   // USD pro 1M Tokens (DeepSeek)
+  const MAX_CHARS = 5000;
+
+  const saveCfg = () => save('si.ai', C);
+  const cfg = () => C;
+  const setKey = k => { C.key = String(k || '').trim(); saveCfg(); };
+  const setLimit = v => { const n = parseFloat(String(v).replace(',', '.')); if (Number.isFinite(n) && n > 0) { C.limit = n; saveCfg(); } };
+  const resetUsage = () => { C.spent = 0; C.calls = 0; C.tokens = 0; saveCfg(); };
+  const hasKey = () => !!C.key;
+  const full = () => C.spent >= C.limit;
+  const usage = () => ({ spent: C.spent, limit: C.limit, calls: C.calls, tokens: C.tokens, full: full() });
+
+  function record(u) {
+    const pt = Math.max(0, Number(u?.prompt_tokens) || 0), ct = Math.max(0, Number(u?.completion_tokens) || 0);
+    C.spent = Math.round((C.spent + pt * PRICE_IN / 1e6 + ct * PRICE_OUT / 1e6) * 1e6) / 1e6;
+    C.tokens += pt + ct; C.calls += 1; saveCfg();
+  }
+
+  function stripFence(s) {
+    s = String(s || '').trim();
+    const m = s.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+    return m ? m[1].trim() : s;
+  }
+
+  async function chat(messages, opts = {}) {
+    if (!C.key) throw new Error('Kein DeepSeek-API-Key hinterlegt. Trage ihn oben unter „KI-Zugang“ ein.');
+    if (full()) throw new Error(`Kostenlimit von ${C.limit} $ erreicht – neue KI-Anfragen sind gesperrt. Bereits erstellte Kurse bleiben nutzbar.`);
+    if (!invoke) throw new Error('KI ist nur in der App verfügbar.');
+    const r = await invoke('ai_chat', {
+      req: {
+        key: C.key,
+        base_url: C.base,
+        model: C.model,
+        messages,
+        temperature: opts.temp ?? 0.3,
+        max_tokens: opts.max_tokens ?? 7000,
+        json_mode: !!opts.json
+      }
+    });
+    record(r && r.usage);
+    const content = stripFence(r && r.content);
+    if (!opts.json) return content;
+    try { return JSON.parse(content); }
+    catch { throw new Error('Ungültiges JSON von der KI – bitte erneut versuchen.'); }
+  }
+
+  // ---------- Text aufbereiten ----------
+  function sample(text, limit = MAX_CHARS) {
+    text = String(text || '');
+    if (text.length <= limit) return text;
+    const size = Math.floor(limit / 6), step = Math.floor((text.length - size) / 5);
+    const parts = [];
+    for (let i = 0; i < 6; i++) parts.push(text.slice(i * step, i * step + size));
+    return parts.join('\n[...]\n');
+  }
+
+  // ---------- SVG / Übungen bereinigen ----------
+  function cleanSvg(s) {
+    if (typeof s !== 'string' || !s.includes('<svg') || !s.includes('</svg>')) return '';
+    s = s.slice(s.indexOf('<svg'), s.lastIndexOf('</svg>') + 6);
+    s = s.replace(/<(script|foreignObject|iframe|object|embed|image)\b.*?<\/\1>/gis, '');
+    s = s.replace(/<(script|foreignObject|iframe|object|embed|image)\b[^>]*\/?>/gi, '');
+    s = s.replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+    s = s.replace(/\s(xlink:)?href\s*=\s*(["'])(?!#).*?\2/gi, '');
+    return s.includes('viewBox') ? s : '';
+  }
+  const S = v => v == null ? '' : String(v).trim();
+
+  function cleanEx(e) {
+    try {
+      const t = S(e.type), out = { type: t, explanation: S(e.explanation), svg: cleanSvg(e.svg) };
+      if (t === 'mc') {
+        const opts = (e.options || []).map(S).filter(Boolean).slice(0, 4), a = parseInt(e.answer, 10);
+        if (S(e.question) && opts.length >= 2 && a >= 0 && a < opts.length) return { ...out, question: S(e.question), options: opts, answer: a };
+      } else if (t === 'tf') {
+        let a = e.answer;
+        if (typeof a === 'string') a = ['true', 'wahr', 'richtig'].includes(a.trim().toLowerCase());
+        if (S(e.statement) && typeof a === 'boolean') return { ...out, statement: S(e.statement), answer: a };
+      } else if (t === 'cloze') {
+        const txt = String(e.text || '').trim().replace(/_{2,}/g, '____');
+        if (txt.split('____').length === 2 && S(e.answer)) return { ...out, text: txt, answer: S(e.answer), alternatives: (e.alternatives || []).map(S).filter(Boolean) };
+      } else if (t === 'sketch_write') {
+        const pts = (e.expected_points || []).map(S).filter(Boolean);
+        if (out.svg && S(e.prompt) && pts.length && S(e.sample_answer)) return { ...out, prompt: S(e.prompt), expected_points: pts, sample_answer: S(e.sample_answer), hint: S(e.hint) };
+      }
+    } catch { }
+    return null;
+  }
+
+  function asDict(r) {
+    if (r && typeof r === 'object') return r.lesson && typeof r.lesson === 'object' ? r.lesson : r;
+    if (typeof r === 'string') { try { return asDict(JSON.parse(r)); } catch { return null; } }
+    if (Array.isArray(r)) return r.find(x => x && typeof x === 'object') || null;
+    return null;
+  }
+
+  function cleanLesson(l, fallbackTitle) {
+    l = asDict(l);
+    if (!l) throw new Error(`Lektion „${fallbackTitle}“ hatte ein unerwartetes Format.`);
+    const cards = (l.cards || []).filter(c => c && S(c.title) && S(c.text))
+      .map(c => ({ title: S(c.title), text: S(c.text), svg: cleanSvg(c.svg) }));
+    const exercises = (l.exercises || []).map(cleanEx).filter(Boolean);
+    if (!cards.length || exercises.length < 4) throw new Error(`Lektion „${fallbackTitle}“ war unvollständig.`);
+    return { title: S(l.title) || fallbackTitle, cards, exercises };
+  }
+
+  const SVG_RULES = 'SVG: ein <svg viewBox="0 0 360 160" xmlns="http://www.w3.org/2000/svg"> wie eine schnelle Tafelskizze: max. 4–6 Elemente '
+    + '(Rechtecke, Kreise, Pfeile, Linien; Pfeile via <defs><marker>), große Labels (font-size 16, text-anchor middle), '
+    + 'viel Weißraum, nichts überlappend, Farben #58CC02 #1CB0F6 #4B4B4B, stroke-width 3, kein Script/Bild.';
+  const SCHEMA = '{"title":"..","lessons":[{"title":"..","cards":[{"title":"..","text":"1-2 Sätze","svg":".."}],"exercises":['
+    + '{"type":"mc","question":"..","options":["..","..","..",".."],"answer":0,"explanation":"kurz"},'
+    + '{"type":"tf","statement":"..","answer":true,"explanation":".."},'
+    + '{"type":"cloze","text":"Satz mit ____","answer":"..","alternatives":[],"explanation":".."},'
+    + '{"type":"sketch_write","svg":"..","prompt":"Aufgabe","expected_points":["Stichwort","alt1/alt2"],"sample_answer":"kurz","hint":"..","explanation":".."}]}]}';
+
+  const hashId = s => { let x = 0x811c9dc5; for (let i = 0; i < s.length; i++) { x ^= s.charCodeAt(i); x = Math.imul(x, 16777619) >>> 0; } return x.toString(36) + s.length.toString(36); };
+
+  async function generateCourse(text, n = 3) {
+    text = String(text || '').trim();
+    n = Math.min(Math.max(parseInt(n, 10) || 3, 3), 4);
+    if (text.length < 200) throw new Error('Zu wenig Stoff (mindestens 200 Zeichen).');
+    const sys = `Baue aus dem Stoff einen kompakten Lernpfad als json (Sprache des Stoffs, nur Fakten aus dem Stoff). Schema: ${SCHEMA} `
+      + `Genau ${n} Lektionen, je 1 card mit svg, 4 Übungen (mc/tf/cloze) + 1 sketch_write (svg mit Buchstaben A, B, C statt Namen). `
+      + `Alles sehr kurz. ${SVG_RULES}`;
+    const r = await chat([{ role: 'system', content: sys }, { role: 'user', content: sample(text) }], { json: true, max_tokens: 7000 });
+    const raw = Array.isArray(r?.lessons) ? r.lessons : [];
+    const lessons = [];
+    raw.slice(0, n).forEach((l, i) => { try { lessons.push(cleanLesson(l, `Lektion ${i + 1}`)); } catch { } });
+    if (lessons.length < 2) throw new Error('Lernpfad unbrauchbar – bitte erneut versuchen.');
+    return { id: hashId(`${n}:${text}`), title: S(r.title) || 'Neuer Kurs', created: new Date().toISOString().slice(0, 19), lessons, source: text };
+  }
+
+  // ---------- Tutor: relevante Textstellen finden ----------
+  const STOP = new Set('der die das den dem des ein eine und oder aber auch nicht ist sind war wird mit von für auf aus bei nach über wie was wer wo warum welche dass als wenn the and are was with for from that this what which how why when where'.split(' '));
+  const toks = s => (String(s || '').toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || []).filter(w => !STOP.has(w)).map(w => w.slice(0, 6));
+  function chunks(text, size = 500) {
+    const out = []; let cur = '';
+    for (const para of String(text || '').split(/\n\s*\n/)) {
+      const p = para.replace(/\s+/g, ' ').trim(); if (!p) continue;
+      const ss = p.length > size ? p.split(/(?<=[.!?])\s+/) : [p];
+      for (const s of ss) {
+        if (cur && cur.length + s.length > size) { out.push(cur); cur = ''; }
+        cur = (cur + ' ' + s).trim();
+      }
+    }
+    if (cur) out.push(cur);
+    return out;
+  }
+  function top(q, cs, k = 2) {
+    const qs = new Set(toks(q)), tf = cs.map(c => { const m = new Map(); for (const t of toks(c)) m.set(t, (m.get(t) || 0) + 1); return m; });
+    const df = new Map(); for (const m of tf) for (const t of m.keys()) df.set(t, (df.get(t) || 0) + 1);
+    const sc = [];
+    tf.forEach((m, i) => {
+      let s = 0;
+      for (const t of qs) if (m.has(t)) s += Math.log(1 + cs.length / df.get(t)) * (1 + Math.log(m.get(t)));
+      if (s > 0) sc.push([s, i]);
+    });
+    sc.sort((a, b) => b[0] - a[0]);
+    return sc.slice(0, k).map(x => cs[x[1]]);
+  }
+
+  async function askTutor(course, question) {
+    const ctx = top(question, chunks(course && course.source || ''));
+    if (!ctx.length) return { answer: 'Dazu steht nichts in deinem Stoff.', svg: '' };
+    const sys = 'Tutor. Antworte als json {"answer":"max. 3 kurze Sätze, nur nach Kontext, sonst „steht nicht im Stoff“","svg":""}. '
+      + 'svg nur, wenn der Nutzer eine Skizze/Übersicht/Zeichnung will, sonst leerer String. ' + SVG_RULES;
+    const r = await chat([{ role: 'system', content: sys }, { role: 'user', content: 'Kontext:\n' + ctx.join('\n--\n') + `\nFrage: ${String(question).slice(0, 300)}` }], { json: true, max_tokens: 700, temp: 0.2 });
+    return { answer: S(r.answer), svg: cleanSvg(r.svg) };
+  }
+
+  window.studyitAI = {
+    cfg, hasKey, setKey, setLimit, resetUsage, usage, full,
+    generateCourse, askTutor, MAX_CHARS,
+    _test: { sample, cleanSvg, cleanEx, cleanLesson, chunks, top }
+  };
+})();

@@ -102,6 +102,57 @@ mod updates_mobile {
     }
 }
 
+// DeepSeek-Anbindung für die KI-Kurse (läuft über Rust, damit es keinen CORS-Streit gibt).
+#[derive(serde::Deserialize)]
+struct AiReq {
+    key: String,
+    base_url: Option<String>,
+    model: Option<String>,
+    messages: Value,
+    temperature: Option<f64>,
+    max_tokens: Option<u32>,
+    json_mode: Option<bool>,
+}
+
+#[tauri::command]
+async fn ai_chat(req: AiReq) -> Result<Value, String> {
+    let key = req.key.trim().to_string();
+    if key.is_empty() {
+        return Err("Kein DeepSeek-API-Key hinterlegt.".into());
+    }
+    let base = req.base_url.unwrap_or_else(|| "https://api.deepseek.com".into());
+    let mut body = json!({
+        "model": req.model.unwrap_or_else(|| "deepseek-chat".into()),
+        "messages": req.messages,
+        "temperature": req.temperature.unwrap_or(0.3),
+        "max_tokens": req.max_tokens.unwrap_or(7000),
+    });
+    if req.json_mode.unwrap_or(false) {
+        body["response_format"] = json!({ "type": "json_object" });
+    }
+    let client = Client::builder()
+        .timeout(std::time::Duration::from_secs(240))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let res = client
+        .post(format!("{}/chat/completions", base.trim_end_matches('/')))
+        .header("Content-Type", "application/json")
+        .header("Authorization", format!("Bearer {}", key))
+        .json(&body)
+        .send()
+        .await
+        .map_err(|e| format!("Netzwerkfehler: {}", e))?;
+    let status = res.status();
+    let text = res.text().await.map_err(|e| e.to_string())?;
+    if !status.is_success() {
+        let short: String = text.chars().take(300).collect();
+        return Err(format!("DeepSeek HTTP {}: {}", status.as_u16(), short));
+    }
+    let v: Value = serde_json::from_str(&text).map_err(|e| format!("Ungültige Antwort: {}", e))?;
+    let content = v["choices"][0]["message"]["content"].as_str().unwrap_or("").to_string();
+    Ok(json!({ "content": content, "usage": v.get("usage").cloned().unwrap_or(json!({})) }))
+}
+
 #[tauri::command]
 fn open_url(app: tauri::AppHandle, url: String) -> Result<(), String> {
     use tauri_plugin_opener::OpenerExt;
@@ -308,6 +359,7 @@ pub fn run() {
             delete_reminder, messages, mark_message_read, reply_message, archive_message, absences, absence_future,
             remove_absence_future, absence_reason, unread,
             open_url,
+            ai_chat,
             #[cfg(any(target_os = "macos", windows, target_os = "linux"))]
             updates::check_update,
             #[cfg(any(target_os = "macos", windows, target_os = "linux"))]

@@ -1,0 +1,78 @@
+/* KI-Kurse (Studity-Logik im StudyIt-Stil) */
+.ln-select{border:0;border-radius:9999px;padding:10px 16px;background:var(--s2);color:var(--fg);font:inherit;font-weight:700;flex:1;min-width:0;max-width:100%}
+.ln-field{width:100%;border:0;border-radius:18px;padding:13px 16px;background:var(--s2);color:var(--fg);font:inherit;outline:2px solid transparent;transition:outline-color .2s var(--ease)}
+.ln-field:focus{outline-color:var(--p)}
+.ln-ta{width:100%;border:0;border-radius:20px;padding:14px 16px;background:var(--s2);color:var(--fg);font:inherit;resize:vertical;outline:2px solid transparent}
+.ln-ta:focus{outline-color:var(--p)}
+.ln-drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center;padding:26px 16px;border:2px dashed var(--ln);border-radius:24px;cursor:pointer;color:var(--fg);transition:border-color .2s var(--ease),background .2s var(--ease)}
+.ln-drop:hover,.ln-drop.over{border-color:var(--p);background:var(--s2)}
+.ln-drop big{font-size:2rem;line-height:1}
+.ln-drop small{font-size:.78rem}
+.ln-drop span{font-weight:700}
+
+/* Lernpfad */
+.ln-path{display:flex;flex-direction:column;align-items:center;gap:26px;padding:28px 0 34px}
+.ln-step{position:relative;text-align:center;max-width:210px}
+.ln-node{position:relative;width:78px;height:72px;border-radius:50%;border:0;font-size:28px;font-weight:900;cursor:pointer;color:var(--onp);background:var(--p);box-shadow:0 6px 0 rgba(0,0,0,.28);transition:transform .15s var(--ease),box-shadow .15s var(--ease)}
+.ln-node:active{transform:translateY(4px);box-shadow:0 2px 0 rgba(0,0,0,.28)}
+.ln-node.done{background:var(--tc);color:var(--ot)}
+.ln-node.lock{background:var(--s2);color:var(--mut);cursor:not-allowed;box-shadow:0 6px 0 rgba(0,0,0,.15)}
+.ln-start{position:absolute;top:-40px;left:50%;transform:translateX(-50%);background:var(--s1);border:1px solid var(--ln);border-radius:9999px;padding:4px 12px;font-size:.72rem;font-weight:900;letter-spacing:.08em;color:var(--fg);white-space:nowrap}
+.ln-lab{margin-top:12px;font-size:.88rem;color:var(--fg);font-weight:600;line-height:1.3}
+.ln-stars{position:absolute;bottom:-18px;left:50%;transform:translateX(-50%);font-size:.72rem;white-space:nowrap}
+
+/* Tutor */
+.ln-chat{display:flex;flex-direction:column;gap:10px;margin:14px 0 0}
+.ln-bub{max-width:92%;padding:12px 15px;border-radius:20px 20px 20px 6px;background:var(--s1);line-height:1.5;font-size:.95rem}
+.ln-bub.u{align-self:flex-end;border-radius:20px 20px 6px 20px;background:var(--pc);color:var(--fg)}
+.ln-bub.a{align-self:flex-start}
+.ln-bub.err{background:var(--s2);color:var(--er)}
+
+/* Lektion (Vollbild) */
+.ln-overlay{position:fixed;inset:0;z-index:70;display:flex;flex-direction:column;background:var(--bg);color:var(--fg);padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
+.ln-overlay[hidden]{display:none}
+.ln-top{display:flex;align-items:center;gap:14px;width:100%;max-width:760px;margin:0 auto;padding:16px}
+.ln-x{border:0;background:none;color:var(--mut);font-size:1.5rem;cursor:pointer;line-height:1;padding:4px}
+.ln-bar{flex:1;height:14px;border-radius:9999px;background:var(--s2);overflow:hidden}
+.ln-bar i{display:block;height:100%;border-radius:9999px;background:var(--p);transition:width .35s var(--ease)}
+.ln-hearts{color:var(--er);font-weight:900}
+.ln-body{flex:1;overflow:auto;width:100%;max-width:640px;margin:0 auto;padding:6px 16px 24px}
+.ln-body h2{font-size:1.35rem;margin:8px 0 10px}
+.ln-text{font-size:1.05rem;line-height:1.55;margin:10px 0}
+.ln-svg{background:#fff;border-radius:18px;padding:10px;margin:12px 0;overflow:hidden}
+.ln-svg svg{display:block;width:100%;height:auto;max-width:440px;max-height:220px;margin:0 auto}
+.ln-opt{display:flex;align-items:center;gap:14px;width:100%;text-align:left;background:var(--s1);border:1px solid var(--ln);border-radius:18px;padding:14px;margin:10px 0;cursor:pointer;font:inherit;font-weight:600;font-size:1rem;color:var(--fg);transition:background .15s var(--ease),border-color .15s var(--ease)}
+.ln-opt:hover{background:var(--s2)}
+.ln-opt.sel{border-color:var(--p);background:var(--s2)}
+.ln-opt.ok{border-color:#58CC02;background:rgba(88,204,2,.16)}
+.ln-opt.no{border-color:var(--er);background:rgba(255,90,90,.14)}
+.ln-k{display:grid;place-items:center;min-width:28px;height:28px;border:1px solid var(--ln);border-radius:9px;font-size:.8rem;color:var(--mut)}
+.ln-cloze{font-size:1.15rem;line-height:2}
+.ln-gap{border:0;border-bottom:2px solid var(--p);background:var(--s2);border-radius:8px 8px 0 0;padding:4px 10px;min-width:150px;outline:0;font:inherit;font-weight:700;color:var(--fg)}
+.ln-hint{background:var(--s2);border-left:3px solid var(--p);border-radius:10px;padding:10px 12px;margin:10px 0;color:var(--fg)}
+.ln-foot{border-top:1px solid var(--ln);padding:16px}
+.ln-foot.ok{background:rgba(88,204,2,.12);border-color:rgba(88,204,2,.4)}
+.ln-foot.no{background:rgba(255,90,90,.1);border-color:rgba(255,90,90,.35)}
+.ln-fi{max-width:640px;margin:0 auto;display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.ln-fm{flex:1;min-width:190px;font-size:.9rem;line-height:1.45}
+.ln-fm b{display:block;font-size:1.05rem;margin-bottom:2px}
+.ln-foot.ok .ln-fm b{color:#58CC02}
+.ln-foot.no .ln-fm b{color:var(--er)}
+.ln-big{text-align:center;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:40px 16px}
+.ln-big h1{font-size:1.7rem;margin:12px 0}
+.ln-big p{font-size:1.05rem;margin:6px 0}
+.ln-big .ln-e{font-size:4rem;line-height:1}
+.ln-big .ln-xp{font-size:1.8rem;letter-spacing:.1em}
+
+@media(max-width:700px){
+  .ln-path{gap:22px;padding:22px 0 28px}
+  .ln-node{width:68px;height:64px;font-size:24px}
+  .ln-start{top:-36px;font-size:.66rem}
+  .ln-lab{font-size:.82rem;max-width:160px}
+  .ln-step{max-width:170px}
+  .ln-fi .btn{width:100%}
+  .ln-fi .ln-fm{min-width:100%}
+  .ln-top{padding:12px}
+  .ln-body{padding:6px 12px 20px}
+  .ln-foot{padding:12px}
+}
