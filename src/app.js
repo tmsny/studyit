@@ -69,8 +69,15 @@ function setChannel(ch) {
 }
 // ---------- Changelog ----------
 const CHANGELOG = [
+  { v: '0.13.3', title: 'Schlauer lernen', items: [
+    'Kurse sind didaktisch aufgebaut: Lernziel pro Lektion, einfache Erklärungen, Beispiele und Merksätze.',
+    'Skizzen sind wieder da – aber als sinnvolle, beschriftete Lern-Diagramme, die das Konzept erklären.',
+    'Übungen prüfen Verstehen statt Auswendiglernen und erklären bei jeder Antwort das Warum.',
+    'Skizzen-Aufgaben zum Zuordnen sind entfernt; Diagramme dienen nur der Erklärung.',
+    'Tutor erklärt in kleinen Schritten und zeichnet auf Wunsch eine passende Skizze.'
+  ] },
   { v: '0.13.2', title: 'Kurse überarbeitet', items: [
-    'Keine Skizzen-Übungen mehr – nur sinnvolle Text-Übungen (Multiple Choice, Richtig/Falsch, Lückentext).',
+    'Keine Skizzen-Übungen mehr – Skizzen dienen nur noch der Erklärung.',
     'KI-Kurse erzeugen automatisch passende Karteikarten für den Karten-Tab.',
     'Neuer Kurs jetzt über das Plus oben rechts.',
     'Bestehende Kurse können Karteikarten nachträglich erzeugen.'

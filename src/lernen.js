@@ -201,7 +201,7 @@
     if (!LV.chat.length) bubbles.append(h('div', { className: 'ln-bub a' }, `Frag mich etwas zu „${c.title}“ – oder bitte um eine Skizze. ✏️`));
     for (const m of LV.chat) {
       bubbles.append(h('div', { className: 'ln-bub u' }, m.q));
-      bubbles.append(m.err ? h('div', { className: 'ln-bub a err' }, m.a) : h('div', { className: 'ln-bub a' }, m.a));
+      bubbles.append(m.err ? h('div', { className: 'ln-bub a err' }, m.a) : h('div', { className: 'ln-bub a' }, m.a, m.svg ? h('div', { className: 'ln-svg', innerHTML: m.svg }) : null));
     }
     const q = h('input', { className: 'ln-field', placeholder: 'Deine Frage zum Stoff …', autocomplete: 'off' });
     const send = h('button', { className: 'btn', disabled: LV.sending || AI.full() }, 'Senden');
@@ -209,7 +209,7 @@
       const text = q.value.trim(); if (!text || LV.sending) return;
       if (AI.full()) { toast('Kostenlimit erreicht'); return; }
       q.value = ''; LV.sending = true; LV.chat.push({ q: text, a: 'Denke nach …' }); rerender();
-      try { const r = await AI.askTutor(c, text); const last = LV.chat[LV.chat.length - 1]; last.a = r.answer || '-'; }
+      try { const r = await AI.askTutor(c, text); const last = LV.chat[LV.chat.length - 1]; last.a = r.answer || '-'; last.svg = r.svg; }
       catch (e) { const last = LV.chat[LV.chat.length - 1]; last.a = String(e.message || e); last.err = true; }
       LV.sending = false; rerender();
       const box = $('main').querySelector('.ln-chat'); if (box) box.lastElementChild?.scrollIntoView({ block: 'end' });
@@ -229,12 +229,14 @@
     return el;
   }
   function closeLesson() { const el = overlay(); el.hidden = true; el.replaceChildren(); R = null; rerender(); }
+  const svgBox = s => s ? h('div', { className: 'ln-svg', innerHTML: s }) : null;
 
   function startLesson(i) {
     const c = curCourse(); if (!c) return;
     const L = c.lessons[i], cd = L.cards || [];
     const exs = (L.exercises || []).filter(e => ['mc', 'tf', 'cloze'].includes(e.type));
     const items = [];
+    if (L.goal) items.push({ k: 'intro', goal: L.goal, title: L.title });
     if (cd[0]) items.push({ k: 'card', ...cd[0] });
     exs.forEach((e, j) => {
       items.push({ k: 'ex', ...e });
@@ -260,8 +262,14 @@
   function step() {
     if (R.pos >= R.items.length) return finish();
     const it = R.items[R.pos]; R.sel = null; R.checked = false;
+    if (it.k === 'intro') {
+      shell([h('div', { className: 'ln-goal' }, h('span', { className: 'mut' }, 'Lernziel'), h('h2', {}, it.goal), h('p', { className: 'ln-text' }, `Lektion: ${it.title}`))],
+        [h('span'), h('button', { className: 'btn', onclick: () => { R.pos++; step(); } }, "Los geht's")]);
+      return;
+    }
     if (it.k === 'card') {
-      shell([h('h2', {}, it.title), h('p', { className: 'ln-text' }, it.text)],
+      shell([h('h2', {}, it.title), svgBox(it.svg), h('p', { className: 'ln-text' }, it.text),
+        it.key ? h('div', { className: 'ln-key' }, h('b', {}, 'Merksatz'), h('div', {}, it.key)) : null],
         [h('span'), h('button', { className: 'btn', onclick: () => { R.pos++; step(); } }, 'Weiter')]);
       return;
     }
@@ -332,12 +340,14 @@
     if (P.last_day !== day()) { P.streak = P.last_day === day(new Date(Date.now() - 864e5)) ? P.streak + 1 : 1; P.last_day = day(); }
     P.xp += xp; P.done[c.id] = P.done[c.id] || {}; P.done[c.id][R.i] = Math.max(stars, P.done[c.id][R.i] || 0);
     saveP();
+    const goal = c.lessons[R.i] && c.lessons[R.i].goal;
     const el = overlay();
     el.replaceChildren(h('div', { className: 'ln-body ln-big' },
       h('div', { className: 'ln-e' }, '🎉'),
       h('h1', {}, 'Lektion geschafft!'),
       h('p', { className: 'ln-xp' }, '⭐'.repeat(stars)),
       h('p', {}, `⚡ +${xp} XP · 🔥 ${streak()} Tag${streak() === 1 ? '' : 'e'}`),
+      goal ? h('p', { className: 'mut', style: 'max-width:420px' }, '🎯 ' + goal) : null,
       h('button', { className: 'btn', style: 'width:100%;margin-top:14px', onclick: closeLesson }, 'Weiter')));
   }
 
