@@ -1,6 +1,17 @@
 name: android
 on:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Release-Tag (nightly oder z. B. v0.13.0)'
+        required: false
+        default: nightly
+  workflow_call:
+    inputs:
+      release_tag:
+        description: 'Release-Tag, zu dem die APK hochgeladen wird'
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -11,7 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: nightly
+          ref: ${{ inputs.release_tag == 'nightly' && 'nightly' || inputs.release_tag }}
 
       - uses: actions/setup-java@v4
         with:
@@ -53,10 +64,16 @@ jobs:
         working-directory: src-tauri
         run: npm ci --no-audit --no-fund
 
-      - name: Set version from nightly
+      - name: Set version
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
-          V=$(curl -fsSL https://github.com/tmsny/studyit/releases/download/nightly/latest.json | python3 -c "import sys,json;print(json.load(sys.stdin)['version'])")
-          echo "Nightly version: $V"
+          if [ "$RELEASE_TAG" = "nightly" ]; then
+            V=$(curl -fsSL https://github.com/tmsny/studyit/releases/download/nightly/latest.json | python3 -c "import sys,json;print(json.load(sys.stdin)['version'])")
+          else
+            V=$(python3 -c "import json;print(json.load(open('src-tauri/tauri.conf.json'))['version'])")
+          fi
+          echo "Build version: $V"
           python3 - "$V" <<'PY'
           import json,re,sys
           v=sys.argv[1]
@@ -139,32 +156,42 @@ jobs:
           npx --yes @tauri-apps/cli@2 signer sign "$APK"
           ls -lh "$APK" "$APK.sig"
 
-      - name: Publish Android to nightly
+      - name: Publish Android
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
           APK=$(find src-tauri/gen/android/app/build/outputs -name '*.apk' | head -1)
           V=$(python3 -c "import json;print(json.load(open('src-tauri/tauri.conf.json'))['version'])")
           NAME="StudyIt_${V}_android-arm64.apk"
           cp "$APK" "/tmp/$NAME"
           cp "$APK.sig" "/tmp/$NAME.sig"
-          gh release view nightly >/dev/null 2>&1 || gh release create nightly --title "StudyIt Nightly" --prerelease --notes "Nightly"
-          gh release upload nightly "/tmp/$NAME" "/tmp/$NAME.sig" --clobber
+          if [ "$RELEASE_TAG" = "nightly" ]; then
+            TARGET=nightly
+            gh release view nightly >/dev/null 2>&1 || gh release create nightly --title "StudyIt Nightly" --prerelease --notes "Nightly"
+          else
+            TARGET="$RELEASE_TAG"
+            for i in $(seq 1 30); do gh release view "$TARGET" >/dev/null 2>&1 && break; sleep 10; done
+            gh release view "$TARGET" >/dev/null 2>&1 || { echo "Release $TARGET nicht gefunden"; exit 1; }
+          fi
+          gh release upload "$TARGET" "/tmp/$NAME" "/tmp/$NAME.sig" --clobber
           rm -rf /tmp/latest && mkdir -p /tmp/latest
-          gh release download nightly -p latest.json -D /tmp/latest || true
+          gh release download "$TARGET" -p latest.json -D /tmp/latest || true
           python3 - <<PY
           import json,os
           p='/tmp/latest/latest.json'
           d=json.load(open(p)) if os.path.exists(p) else {"version":"$V","platforms":{}}
           sig=open('/tmp/$NAME.sig').read().strip()
-          entry={"signature":sig,"url":"https://github.com/tmsny/studyit/releases/download/nightly/$NAME"}
+          entry={"signature":sig,"url":"https://github.com/tmsny/studyit/releases/download/$TARGET/$NAME"}
           d.setdefault('platforms',{})['android-aarch64']=entry
           d['platforms']['android']=entry
           json.dump(d,open(p,'w'))
           PY
-          gh release upload nightly /tmp/latest/latest.json --clobber
-          gh release view nightly-latest >/dev/null 2>&1 || gh release create nightly-latest --title "StudyIt Nightly Latest" --prerelease --notes "Updater-Zeiger"
-          gh release upload nightly-latest /tmp/latest/latest.json --clobber
+          gh release upload "$TARGET" /tmp/latest/latest.json --clobber
+          if [ "$RELEASE_TAG" = "nightly" ]; then
+            gh release view nightly-latest >/dev/null 2>&1 || gh release create nightly-latest --title "StudyIt Nightly Latest" --prerelease --notes "Updater-Zeiger"
+            gh release upload nightly-latest /tmp/latest/latest.json --clobber
+          fi
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
