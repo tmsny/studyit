@@ -241,6 +241,27 @@
       if (id[0] === 'd') { if (del) store.decks.delete(k); else store.decks.set(k, { id: k, name: v.name }); dirtyD.add(k); }
       else { if (del) store.cards.delete(k); else store.cards.set(k, unpack(k, v)); dirtyC.add(k); }
       bump(); flushSoon(); return 'cards';
+    },
+    // Stapel aus einer KI-Kurs-Lektion anlegen (dedupliziert nach Vorder-/Rückseite).
+    createDeck(name, cards) {
+      const valid = [];
+      for (const c of (cards || [])) {
+        const front = lim(clean(c && c.front), FRONT_MAX), back = lim(clean(c && c.back), BACK_MAX);
+        if (front && back) valid.push({ front, back });
+        if (valid.length >= 500) break;
+      }
+      if (!valid.length) return { deck: null, name: '', count: 0 };
+      const d = getDeck(String(name || 'KI-Kurs').slice(0, 60));
+      const seen = new Set(byDeck(d.id).map(c => c.front + '\u0000' + c.back));
+      const list = [];
+      for (const c of valid) {
+        const key = c.front + '\u0000' + c.back;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        list.push(newCard(d.id, { front: c.front, back: c.back }));
+      }
+      if (list.length) saveCards(list);
+      return { deck: d.id, name: d.name, count: list.length };
     }
   };
 })();

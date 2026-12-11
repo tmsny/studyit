@@ -66,15 +66,32 @@
     sheet(h('h2', {}, 'KI-Zugang'), h('p', { className: 'mut', style: 'margin-top:-4px' }, 'Für Lernpfad und Tutor wird ein DeepSeek-API-Key benötigt.'), ...kiForm(rerender));
   }
 
+  function headRow() {
+    return h('div', { className: 'ln-head' },
+      h('h1', { className: 'display', style: 'margin:0' }, 'Kurse'),
+      h('button', {
+        className: 'ln-add', title: LV.mode === 'new' ? 'Zurück' : 'Neuer Kurs',
+        onclick: () => { LV.mode = LV.mode === 'new' ? 'path' : 'new'; rerender(); }
+      }, LV.mode === 'new' ? '‹' : '+'));
+  }
+
   function segRow() {
     const b = (id, label) => h('button', { className: LV.mode === id ? 'on' : '', onclick: () => { LV.mode = id; rerender(); } }, label);
-    return h('div', { className: 'seg', style: 'margin-bottom:14px;flex-wrap:wrap' }, b('path', 'Lernpfad'), b('new', 'Neuer Kurs'), b('tutor', 'Tutor'));
+    return h('div', { className: 'seg', style: 'margin-bottom:14px;flex-wrap:wrap' }, b('path', 'Lernpfad'), b('tutor', 'Tutor'));
+  }
+
+  // KI-Karteikarten in den Karten-Stapel übernehmen.
+  async function saveAsCards(course, list) {
+    const C = window.studyitCards;
+    if (!C || !Array.isArray(list) || !list.length) return 0;
+    try { if (!C.ready) await C.whenReady(); } catch { }
+    return C.createDeck(course.title, list).count;
   }
 
   // ---------- Lernpfad ----------
   function pathView() {
     const c = curCourse();
-    const out = [T('Kurse'), statsRow(), segRow()];
+    const out = [headRow(), statsRow(), segRow()];
     if (!courses.length) {
       out.push(h('div', { className: 'card' },
         h('h2', {}, 'Noch kein Kurs'),
@@ -99,12 +116,24 @@
         h('div', { className: 'ln-lab' }, l.title));
     })));
     out.push(h('p', { className: 'mut', style: 'text-align:center;margin:6px 0 0' }, `${c.lessons.length} Lektionen · ${Math.round((c.source || '').length / 100) / 10}k Zeichen Stoff`));
+    const cardBtn = h('button', { className: 'btn tonal', style: 'width:100%;margin-top:14px' }, '🃏 Karteikarten erzeugen');
+    cardBtn.onclick = async () => {
+      cardBtn.disabled = true; const old = cardBtn.textContent; cardBtn.textContent = 'Erzeuge Karteikarten …';
+      try {
+        let list = c.flashcards;
+        if (!Array.isArray(list) || !list.length) { list = await AI.generateFlashcards(c, Math.max(12, (c.lessons.length || 3) * 6)); c.flashcards = list; saveCourses(); }
+        const n = await saveAsCards(c, list);
+        cardBtn.textContent = n ? `✓ ${n} Karteikarten im Stapel „${c.title}“` : 'Alle Karten sind schon vorhanden';
+        if (n) toast(`${n} Karteikarten erstellt`);
+      } catch (e) { toast(String(e.message || e)); cardBtn.disabled = false; cardBtn.textContent = old; }
+    };
+    out.push(cardBtn);
     return out;
   }
 
   // ---------- Neuer Kurs ----------
   function newView() {
-    const out = [T('Kurse'), statsRow(), segRow()];
+    const out = [headRow(), statsRow(), segRow()];
     const ta = h('textarea', { className: 'ln-ta', rows: 9, placeholder: 'Stoff hier einfügen … (mind. 200 Zeichen)' });
     const cnt = h('span', { className: 'mut' });
     const file = h('input', { type: 'file', accept: '.txt,.md,text/plain', hidden: true });
@@ -141,7 +170,11 @@
         const c = await AI.generateCourse(ta.value, n);
         const i = courses.findIndex(x => x.id === c.id);
         if (i >= 0) courses[i] = c; else courses.unshift(c);
-        saveCourses(); LV.course = c.id; LV.mode = 'path'; LV.chat = []; toast('Lernpfad fertig'); rerender();
+        saveCourses();
+        const made = await saveAsCards(c, c.flashcards || []);
+        LV.course = c.id; LV.mode = 'path'; LV.chat = [];
+        toast(made ? `Lernpfad fertig · ${made} Karteikarten erstellt` : 'Lernpfad fertig');
+        rerender();
       } catch (e) { st.textContent = '✗ ' + String(e.message || e); upd(); }
     };
     upd();
@@ -159,7 +192,7 @@
   // ---------- Tutor ----------
   function tutorView() {
     const c = curCourse();
-    const out = [T('Kurse'), statsRow(), segRow()];
+    const out = [headRow(), statsRow(), segRow()];
     if (!c) {
       out.push(h('div', { className: 'card' }, h('h2', {}, 'Kein Kurs ausgewählt'), h('p', { className: 'mut' }, 'Erstelle zuerst einen Kurs – dann kann der Tutor zu deinem Stoff antworten.')));
       return out;
@@ -168,7 +201,7 @@
     if (!LV.chat.length) bubbles.append(h('div', { className: 'ln-bub a' }, `Frag mich etwas zu „${c.title}“ – oder bitte um eine Skizze. ✏️`));
     for (const m of LV.chat) {
       bubbles.append(h('div', { className: 'ln-bub u' }, m.q));
-      bubbles.append(m.err ? h('div', { className: 'ln-bub a err' }, m.a) : h('div', { className: 'ln-bub a' }, m.a, m.svg ? h('div', { className: 'ln-svg', innerHTML: m.svg }) : null));
+      bubbles.append(m.err ? h('div', { className: 'ln-bub a err' }, m.a) : h('div', { className: 'ln-bub a' }, m.a));
     }
     const q = h('input', { className: 'ln-field', placeholder: 'Deine Frage zum Stoff …', autocomplete: 'off' });
     const send = h('button', { className: 'btn', disabled: LV.sending || AI.full() }, 'Senden');
@@ -176,7 +209,7 @@
       const text = q.value.trim(); if (!text || LV.sending) return;
       if (AI.full()) { toast('Kostenlimit erreicht'); return; }
       q.value = ''; LV.sending = true; LV.chat.push({ q: text, a: 'Denke nach …' }); rerender();
-      try { const r = await AI.askTutor(c, text); const last = LV.chat[LV.chat.length - 1]; last.a = r.answer || '—'; last.svg = r.svg; }
+      try { const r = await AI.askTutor(c, text); const last = LV.chat[LV.chat.length - 1]; last.a = r.answer || '-'; }
       catch (e) { const last = LV.chat[LV.chat.length - 1]; last.a = String(e.message || e); last.err = true; }
       LV.sending = false; rerender();
       const box = $('main').querySelector('.ln-chat'); if (box) box.lastElementChild?.scrollIntoView({ block: 'end' });
@@ -196,18 +229,19 @@
     return el;
   }
   function closeLesson() { const el = overlay(); el.hidden = true; el.replaceChildren(); R = null; rerender(); }
-  const svgBox = s => s ? h('div', { className: 'ln-svg', innerHTML: s }) : null;
 
   function startLesson(i) {
     const c = curCourse(); if (!c) return;
-    const L = c.lessons[i], items = [], cd = L.cards;
-    items.push({ k: 'card', ...cd[0] });
-    L.exercises.forEach((e, j) => {
+    const L = c.lessons[i], cd = L.cards || [];
+    const exs = (L.exercises || []).filter(e => ['mc', 'tf', 'cloze'].includes(e.type));
+    const items = [];
+    if (cd[0]) items.push({ k: 'card', ...cd[0] });
+    exs.forEach((e, j) => {
       items.push({ k: 'ex', ...e });
-      const card = cd[(j + 1) / 3];
+      const card = cd[Math.floor((j + 1) / 3)];
       if ((j + 1) % 3 === 0 && card) items.push({ k: 'card', ...card });
     });
-    R = { i, items, pos: 0, hearts: 5, xp: 0, mis: 0, done: 0, total: L.exercises.length, sel: null, checked: false };
+    R = { i, items, pos: 0, hearts: 5, xp: 0, mis: 0, done: 0, total: exs.length, sel: null, checked: false };
     overlay().hidden = false;
     step();
   }
@@ -227,26 +261,22 @@
     if (R.pos >= R.items.length) return finish();
     const it = R.items[R.pos]; R.sel = null; R.checked = false;
     if (it.k === 'card') {
-      shell([h('h2', {}, it.title), svgBox(it.svg), h('p', { className: 'ln-text' }, it.text)],
+      shell([h('h2', {}, it.title), h('p', { className: 'ln-text' }, it.text)],
         [h('span'), h('button', { className: 'btn', onclick: () => { R.pos++; step(); } }, 'Weiter')]);
       return;
     }
     let body;
     if (it.type === 'mc') {
       it._o = it.options.map((t, i) => ({ t, i })).sort(() => Math.random() - 0.5);
-      body = [h('h2', {}, it.question), svgBox(it.svg), ...it._o.map((o, n) => h('button', { className: 'ln-opt', 'data-n': n, onclick: () => pick(n) },
+      body = [h('h2', {}, it.question), ...it._o.map((o, n) => h('button', { className: 'ln-opt', 'data-n': n, onclick: () => pick(n) },
         h('span', { className: 'ln-k' }, String(n + 1)), o.t))];
     } else if (it.type === 'tf') {
-      body = [h('h2', {}, 'Richtig oder falsch?'), svgBox(it.svg), h('p', { className: 'ln-text' }, it.statement),
+      body = [h('h2', {}, 'Richtig oder falsch?'), h('p', { className: 'ln-text' }, it.statement),
         ...['Richtig', 'Falsch'].map((t, n) => h('button', { className: 'ln-opt', 'data-n': n, onclick: () => pick(n) }, h('span', { className: 'ln-k' }, String(n + 1)), t))];
-    } else if (it.type === 'cloze') {
-      const parts = it.text.split('____');
-      body = [h('h2', {}, 'Fülle die Lücke'), svgBox(it.svg),
-        h('p', { className: 'ln-cloze' }, parts[0], h('input', { className: 'ln-gap', id: 'ln-in', autocomplete: 'off' }), parts[1] || '')];
     } else {
-      body = [h('h2', {}, 'Skizze verstehen & schreiben'), svgBox(it.svg), h('p', { className: 'ln-text' }, it.prompt),
-        h('textarea', { id: 'ln-in', rows: 4, placeholder: 'Deine Antwort …' })];
-      if (it.hint) body.push(h('button', { className: 'btn ghost', style: 'margin-top:8px;padding:8px 14px', onclick: e => { const n = h('div', { className: 'ln-hint' }, it.hint); e.currentTarget.after(n); e.currentTarget.remove(); } }, '💡 Tipp'));
+      const parts = it.text.split('____');
+      body = [h('h2', {}, 'Fülle die Lücke'),
+        h('p', { className: 'ln-cloze' }, parts[0], h('input', { className: 'ln-gap', id: 'ln-in', autocomplete: 'off' }), parts[1] || '')];
     }
     shell(body, [h('span', { className: 'ln-fm' }), h('button', { className: 'btn', id: 'ln-go', disabled: true, onclick: check }, 'Prüfen')]);
     overlay().querySelectorAll('.ln-opt').forEach(o => { /* click via inline */ });
@@ -271,14 +301,8 @@
     } else if (it.type === 'tf') {
       ok = (R.sel === 0) === it.answer; sol = it.answer ? 'Richtig' : 'Falsch';
       overlay().querySelectorAll('.ln-opt').forEach((o, n) => { o.classList.remove('sel'); if ((n === 0) === it.answer) o.classList.add('ok'); else if (n === R.sel) o.classList.add('no'); });
-    } else if (it.type === 'cloze') {
-      ok = [it.answer, ...(it.alternatives || [])].some(a => close(v, a)); sol = it.answer; const i = $('ln-in'); if (i) i.disabled = true;
     } else {
-      const hits = it.expected_points.map(p => hit(v, p)), need = Math.ceil(hits.length * 0.6);
-      ok = hits.filter(Boolean).length >= need; sol = it.sample_answer;
-      const miss = it.expected_points.filter((_, i) => !hits[i]);
-      extra = miss.length ? ` · Noch gefehlt: ${miss.join(', ')}` : '';
-      const i = $('ln-in'); if (i) i.disabled = true;
+      ok = [it.answer, ...(it.alternatives || [])].some(a => close(v, a)); sol = it.answer; const i = $('ln-in'); if (i) i.disabled = true;
     }
     R.checked = true;
     if (ok) { R.xp += 10; R.done++; } else { R.hearts--; R.mis++; if (it.retried) R.done++; else R.items.push({ ...it, retried: true }); }
@@ -286,7 +310,7 @@
     f.replaceChildren(h('div', { className: 'ln-fi' },
       h('div', { className: 'ln-fm' },
         h('b', {}, ok ? '✓ Richtig! +10 XP' : '✗ Nicht ganz'),
-        ok && it.type !== 'sketch_write' ? null : h('div', {}, 'Lösung: ' + sol + extra),
+        ok ? null : h('div', {}, 'Lösung: ' + sol + extra),
         it.explanation ? h('small', {}, it.explanation) : null),
       h('button', { className: 'btn', onclick: () => { if (R.hearts <= 0) return fail(); R.pos++; step(); } }, 'Weiter')));
     const bar = overlay().querySelector('.ln-bar i'); if (bar) bar.style.width = R.done / Math.max(1, R.total) * 100 + '%';

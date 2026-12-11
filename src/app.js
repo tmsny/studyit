@@ -69,11 +69,18 @@ function setChannel(ch) {
 }
 // ---------- Changelog ----------
 const CHANGELOG = [
+  { v: '0.13.2', title: 'Kurse überarbeitet', items: [
+    'Keine Skizzen-Übungen mehr – nur sinnvolle Text-Übungen (Multiple Choice, Richtig/Falsch, Lückentext).',
+    'KI-Kurse erzeugen automatisch passende Karteikarten für den Karten-Tab.',
+    'Neuer Kurs jetzt über das Plus oben rechts.',
+    'Bestehende Kurse können Karteikarten nachträglich erzeugen.'
+  ] },
   { v: '0.13.0', title: 'KI-Kurse & Tutor', items: [
     'Neuer Bereich „Kurse": Lernpfad aus eigenem Stoff (Text, TXT oder MD) per DeepSeek.',
-    'Lektionen mit Erklärkarten, Skizzen und Übungen (Multiple Choice, Richtig/Falsch, Lückentext, Skizze schreiben).',
+    'Lektionen mit Erklärkarten und Übungen (Multiple Choice, Richtig/Falsch, Lückentext).',
+    'Karteikarten werden automatisch mit erzeugt.',
     'Herzen, XP, Sterne und Streak – wie in einer Lern-App.',
-    'Tutor „Frag deinen Stoff": Antworten und Skizzen nur aus deinem eigenen Material.',
+    'Tutor „Frag deinen Stoff": Antworten nur aus deinem eigenen Material.',
     'Eigener DeepSeek-API-Key mit Kostenlimit direkt in der App.'
   ] },
   { v: '0.12.0', title: 'Karteikarten & Lernen', items: [

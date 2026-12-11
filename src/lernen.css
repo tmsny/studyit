@@ -1,4 +1,7 @@
 /* KI-Kurse (Studity-Logik im StudyIt-Stil) */
+.ln-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:8px 0 14px}
+.ln-add{width:52px;height:52px;border-radius:50%;border:0;background:var(--p);color:var(--onp);font-size:1.8rem;font-weight:700;line-height:1;cursor:pointer;box-shadow:0 4px 0 rgba(0,0,0,.25);transition:transform .15s var(--ease),box-shadow .15s var(--ease)}
+.ln-add:active{transform:translateY(3px);box-shadow:0 1px 0 rgba(0,0,0,.25)}
 .ln-select{border:0;border-radius:9999px;padding:10px 16px;background:var(--s2);color:var(--fg);font:inherit;font-weight:700;flex:1;min-width:0;max-width:100%}
 .ln-field{width:100%;border:0;border-radius:18px;padding:13px 16px;background:var(--s2);color:var(--fg);font:inherit;outline:2px solid transparent;transition:outline-color .2s var(--ease)}
 .ln-field:focus{outline-color:var(--p)}

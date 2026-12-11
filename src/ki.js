@@ -74,7 +74,7 @@
 
   function cleanEx(e) {
     try {
-      const t = S(e.type), out = { type: t, explanation: S(e.explanation), svg: cleanSvg(e.svg) };
+      const t = S(e.type), out = { type: t, explanation: S(e.explanation) };
       if (t === 'mc') {
         const opts = (e.options || []).map(S).filter(Boolean).slice(0, 4), a = parseInt(e.answer, 10);
         if (S(e.question) && opts.length >= 2 && a >= 0 && a < opts.length) return { ...out, question: S(e.question), options: opts, answer: a };
@@ -85,9 +85,6 @@
       } else if (t === 'cloze') {
         const txt = String(e.text || '').trim().replace(/_{2,}/g, '____');
         if (txt.split('____').length === 2 && S(e.answer)) return { ...out, text: txt, answer: S(e.answer), alternatives: (e.alternatives || []).map(S).filter(Boolean) };
-      } else if (t === 'sketch_write') {
-        const pts = (e.expected_points || []).map(S).filter(Boolean);
-        if (out.svg && S(e.prompt) && pts.length && S(e.sample_answer)) return { ...out, prompt: S(e.prompt), expected_points: pts, sample_answer: S(e.sample_answer), hint: S(e.hint) };
       }
     } catch { }
     return null;
@@ -104,20 +101,19 @@
     l = asDict(l);
     if (!l) throw new Error(`Lektion „${fallbackTitle}“ hatte ein unerwartetes Format.`);
     const cards = (l.cards || []).filter(c => c && S(c.title) && S(c.text))
-      .map(c => ({ title: S(c.title), text: S(c.text), svg: cleanSvg(c.svg) }));
+      .map(c => ({ title: S(c.title), text: S(c.text) }));
     const exercises = (l.exercises || []).map(cleanEx).filter(Boolean);
-    if (!cards.length || exercises.length < 4) throw new Error(`Lektion „${fallbackTitle}“ war unvollständig.`);
-    return { title: S(l.title) || fallbackTitle, cards, exercises };
+    const flashcards = (l.flashcards || []).filter(f => f && S(f.front) && S(f.back))
+      .map(f => ({ front: S(f.front).slice(0, 300), back: S(f.back).slice(0, 500) }));
+    if (!cards.length || exercises.length < 3) throw new Error(`Lektion „${fallbackTitle}“ war unvollständig.`);
+    return { title: S(l.title) || fallbackTitle, cards, exercises, flashcards };
   }
 
-  const SVG_RULES = 'SVG: ein <svg viewBox="0 0 360 160" xmlns="http://www.w3.org/2000/svg"> wie eine schnelle Tafelskizze: max. 4–6 Elemente '
-    + '(Rechtecke, Kreise, Pfeile, Linien; Pfeile via <defs><marker>), große Labels (font-size 16, text-anchor middle), '
-    + 'viel Weißraum, nichts überlappend, Farben #58CC02 #1CB0F6 #4B4B4B, stroke-width 3, kein Script/Bild.';
-  const SCHEMA = '{"title":"..","lessons":[{"title":"..","cards":[{"title":"..","text":"1-2 Sätze","svg":".."}],"exercises":['
+  const SCHEMA = '{"title":"..","lessons":[{"title":"..","cards":[{"title":"..","text":"1-2 Sätze"}],'
+    + '"flashcards":[{"front":"kurze Frage","back":"kurze Antwort"}],"exercises":['
     + '{"type":"mc","question":"..","options":["..","..","..",".."],"answer":0,"explanation":"kurz"},'
     + '{"type":"tf","statement":"..","answer":true,"explanation":".."},'
-    + '{"type":"cloze","text":"Satz mit ____","answer":"..","alternatives":[],"explanation":".."},'
-    + '{"type":"sketch_write","svg":"..","prompt":"Aufgabe","expected_points":["Stichwort","alt1/alt2"],"sample_answer":"kurz","hint":"..","explanation":".."}]}]}';
+    + '{"type":"cloze","text":"Satz mit ____","answer":"..","alternatives":[],"explanation":".."}]}]}';
 
   const hashId = s => { let x = 0x811c9dc5; for (let i = 0; i < s.length; i++) { x ^= s.charCodeAt(i); x = Math.imul(x, 16777619) >>> 0; } return x.toString(36) + s.length.toString(36); };
 
@@ -126,14 +122,30 @@
     n = Math.min(Math.max(parseInt(n, 10) || 3, 3), 4);
     if (text.length < 200) throw new Error('Zu wenig Stoff (mindestens 200 Zeichen).');
     const sys = `Baue aus dem Stoff einen kompakten Lernpfad als json (Sprache des Stoffs, nur Fakten aus dem Stoff). Schema: ${SCHEMA} `
-      + `Genau ${n} Lektionen, je 1 card mit svg, 4 Übungen (mc/tf/cloze) + 1 sketch_write (svg mit Buchstaben A, B, C statt Namen). `
-      + `Alles sehr kurz. ${SVG_RULES}`;
+      + `Genau ${n} Lektionen. Pro Lektion: 2 kurze Erklärkarten, 4–6 Karteikarten (front = kurze Frage, back = kurze Antwort) `
+      + `und 5 Übungen (mindestens 2× mc, 1× tf, 1× cloze). Alles sehr kurz und prüfungsnah. `
+      + `WICHTIG: keine Skizzen, keine SVG-Grafiken, keine Zeichnungen – nur Text.`;
     const r = await chat([{ role: 'system', content: sys }, { role: 'user', content: sample(text) }], { json: true, max_tokens: 7000 });
     const raw = Array.isArray(r?.lessons) ? r.lessons : [];
     const lessons = [];
     raw.slice(0, n).forEach((l, i) => { try { lessons.push(cleanLesson(l, `Lektion ${i + 1}`)); } catch { } });
     if (lessons.length < 2) throw new Error('Lernpfad unbrauchbar – bitte erneut versuchen.');
-    return { id: hashId(`${n}:${text}`), title: S(r.title) || 'Neuer Kurs', created: new Date().toISOString().slice(0, 19), lessons, source: text };
+    const flashcards = lessons.flatMap(l => l.flashcards || []);
+    return { id: hashId(`${n}:${text}`), title: S(r.title) || 'Neuer Kurs', created: new Date().toISOString().slice(0, 19), lessons, flashcards, source: text };
+  }
+
+  // Karteikarten für einen bestehenden Kurs nachträglich erzeugen.
+  async function generateFlashcards(course, count = 20) {
+    const text = sample((course && course.source) || '', 6000);
+    if (String(text).trim().length < 200) throw new Error('Zu wenig Stoff für Karteikarten.');
+    const n = Math.max(10, Math.min(40, count || 20));
+    const sys = `Erstelle aus dem Stoff ${n} Karteikarten als json {"cards":[{"front":"Frage","back":"Antwort"}]}. `
+      + 'Nur Fakten aus dem Stoff, kurze präzise Fragen und Antworten, keine Skizzen, kein SVG. Sprache des Stoffs.';
+    const r = await chat([{ role: 'system', content: sys }, { role: 'user', content: text }], { json: true, max_tokens: 3000, temp: 0.2 });
+    const cards = (Array.isArray(r?.cards) ? r.cards : []).filter(c => c && S(c.front) && S(c.back))
+      .map(c => ({ front: S(c.front).slice(0, 300), back: S(c.back).slice(0, 500) }));
+    if (!cards.length) throw new Error('Keine Karteikarten erhalten – bitte erneut versuchen.');
+    return cards;
   }
 
   // ---------- Tutor: relevante Textstellen finden ----------
@@ -167,16 +179,16 @@
 
   async function askTutor(course, question) {
     const ctx = top(question, chunks(course && course.source || ''));
-    if (!ctx.length) return { answer: 'Dazu steht nichts in deinem Stoff.', svg: '' };
-    const sys = 'Tutor. Antworte als json {"answer":"max. 3 kurze Sätze, nur nach Kontext, sonst „steht nicht im Stoff“","svg":""}. '
-      + 'svg nur, wenn der Nutzer eine Skizze/Übersicht/Zeichnung will, sonst leerer String. ' + SVG_RULES;
+    if (!ctx.length) return { answer: 'Dazu steht nichts in deinem Stoff.' };
+    const sys = 'Tutor. Antworte als json {"answer":"max. 3 kurze Sätze, nur nach Kontext, sonst „steht nicht im Stoff“"}. '
+      + 'Keine Skizzen, kein SVG. Antworte auf Deutsch, wenn die Frage deutsch ist.';
     const r = await chat([{ role: 'system', content: sys }, { role: 'user', content: 'Kontext:\n' + ctx.join('\n--\n') + `\nFrage: ${String(question).slice(0, 300)}` }], { json: true, max_tokens: 700, temp: 0.2 });
-    return { answer: S(r.answer), svg: cleanSvg(r.svg) };
+    return { answer: S(r.answer) };
   }
 
   window.studyitAI = {
     cfg, hasKey, setKey, setLimit, resetUsage, usage, full,
-    generateCourse, askTutor, MAX_CHARS,
+    generateCourse, generateFlashcards, askTutor, MAX_CHARS,
     _test: { sample, cleanSvg, cleanEx, cleanLesson, chunks, top }
   };
 })();
