@@ -4,11 +4,12 @@
   const ENDPOINT = 'https://studyit-ai.tomy-blasbichler.workers.dev';
   const MAX_CHARS = 5000;
   const DEFAULT_LIMIT = 80000;
-  let Q = { used: 0, limit: DEFAULT_LIMIT, remaining: DEFAULT_LIMIT, percent: 0 };
+  let Q = { used: 0, limit: DEFAULT_LIMIT, remaining: DEFAULT_LIMIT, percent: 0, service: null };
   let loaded = false, quotaReq = null;
 
   const usage = () => ({ ...Q, full: Q.remaining <= 0 });
   const full = () => Q.remaining <= 0;
+  const blocked = () => !!(Q.service && Q.service.blocked);
   const quotaLoaded = () => loaded;
 
   async function token() {
@@ -29,7 +30,8 @@
     Q = {
       used, limit,
       remaining: Math.max(0, limit - used),
-      percent: Math.min(100, Math.round((used / limit) * 1000) / 10)
+      percent: Math.min(100, Math.round((used / limit) * 1000) / 10),
+      service: q.service || Q.service || null
     };
     loaded = true;
   }
@@ -77,6 +79,7 @@
       throw new Error(message);
     }
     applyQuota(r && r.quota);
+    if (r && r.service) Q.service = r.service;
     const content = stripFence(r && r.content);
     if (!opts.json) return content;
     try { return JSON.parse(content); }
@@ -233,7 +236,7 @@
   }
 
   window.studyitAI = {
-    usage, full, quotaLoaded, refreshQuota,
+    usage, full, blocked, quotaLoaded, refreshQuota,
     generateCourse, generateFlashcards, askTutor, MAX_CHARS,
     _test: { sample, cleanSvg, cleanEx, cleanLesson, chunks, top }
   };

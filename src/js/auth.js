@@ -64,6 +64,12 @@
     await FB.signUp(email, pw);
   });
 
-  FB.onAuth(u => { if (u) hide(); else show(); });
+  FB.onAuth(u => {
+    if (u) {
+      hide();
+      // Jeden Nutzer beim Start im Admin-Panel registrieren.
+      try { window.studyitAI?.refreshQuota?.().catch(() => { }); } catch { }
+    } else show();
+  });
   show();
 })();

@@ -69,6 +69,12 @@ function setChannel(ch) {
 }
 // ---------- Changelog ----------
 const CHANGELOG = [
+  { v: '0.16.0', title: 'Service & Verwaltung', items: [
+    'Alle Nutzer erscheinen automatisch im neuen StudyIt-Admin-Panel.',
+    'Wartungs- und Sperrhinweise werden direkt in der App angezeigt.',
+    'Admin kann Budgets vergeben, Nutzer deaktivieren/bannen und Nachrichten hinterlegen.',
+    'KI-Service lässt sich zentral ausschalten oder in den Wartungsmodus versetzen.'
+  ] },
   { v: '0.15.0', title: 'Konto & Komfort', items: [
     'Register-Passwort kann als StudyIt-Passwort übernommen werden.',
     'Der 2FA-Code lässt sich im Login ein- und ausklappen.',

@@ -73,6 +73,23 @@
     return h('div', { className: 'seg', style: 'margin-bottom:14px;flex-wrap:wrap' }, b('path', 'Lernpfad'), b('tutor', 'Tutor'));
   }
 
+  function serviceNotice() {
+    const s = AI.usage().service;
+    if (!s || !s.blocked) return null;
+    const title = s.code === 'maintenance' ? 'Wartung'
+      : s.code === 'banned' ? 'Konto gesperrt'
+        : s.code === 'disabled' ? 'Konto deaktiviert'
+          : s.code === 'service_off' ? 'KI vorübergehend aus' : 'Hinweis';
+    return h('div', { className: 'card', style: 'border-left:3px solid var(--er)' },
+      h('h2', {}, title),
+      h('p', { className: 'mut', style: 'margin:0' }, s.message || 'Neue KI-Anfragen sind gerade nicht möglich.'),
+      h('button', { className: 'btn ghost', style: 'margin-top:10px', onclick: quotaSheet }, 'KI-Nutzung ansehen'));
+  }
+
+  function viewHead() {
+    return [headRow(), statsRow(), segRow(), serviceNotice()].filter(Boolean);
+  }
+
   // KI-Karteikarten in den Karten-Stapel übernehmen.
   async function saveAsCards(course, list) {
     const C = window.studyitCards;
@@ -84,7 +101,7 @@
   // ---------- Lernpfad ----------
   function pathView() {
     const c = curCourse();
-    const out = [headRow(), statsRow(), segRow()];
+    const out = viewHead();
     if (!courses.length) {
       out.push(h('div', { className: 'card' },
         h('h2', {}, 'Noch kein Kurs'),
@@ -126,19 +143,19 @@
 
   // ---------- Neuer Kurs ----------
   function newView() {
-    const out = [headRow(), statsRow(), segRow()];
+    const out = viewHead();
     const ta = h('textarea', { className: 'ln-ta', rows: 9, placeholder: 'Stoff hier einfügen … (mind. 200 Zeichen)' });
     const cnt = h('span', { className: 'mut' });
     const file = h('input', { type: 'file', accept: '.txt,.md,text/plain', hidden: true });
     const drop = h('div', { className: 'ln-drop', onclick: () => file.click() },
       h('big', {}, '📄'), h('span', {}, 'TXT oder MD wählen'), h('small', { className: 'mut' }, 'PDF/Bild: Text bitte einfügen'));
     const nsel = h('select', { className: 'ln-select', style: 'max-width:90px' }, [3, 4].map(n => h('option', { value: n, selected: n === LV.n }, String(n))));
-    const gen = h('button', { className: 'btn', style: 'width:100%;margin-top:12px', disabled: AI.full() }, 'Lernpfad erzeugen');
+    const gen = h('button', { className: 'btn', style: 'width:100%;margin-top:12px', disabled: AI.full() || AI.blocked() }, 'Lernpfad erzeugen');
     const st = h('div', { className: 'mut', style: 'margin-top:8px;white-space:pre-wrap' });
     const upd = () => {
       const n = ta.value.trim().length;
       cnt.textContent = n + ' Zeichen' + (n < 200 ? ' (min. 200)' : n > AI.MAX_CHARS ? ' · Spar-Modus: ~5000 Zeichen' : '');
-      gen.disabled = n < 200 || AI.full();
+      gen.disabled = n < 200 || AI.full() || AI.blocked();
     };
     ta.oninput = upd;
     file.onchange = async () => {
@@ -184,7 +201,7 @@
   // ---------- Tutor ----------
   function tutorView() {
     const c = curCourse();
-    const out = [headRow(), statsRow(), segRow()];
+    const out = viewHead();
     if (!c) {
       out.push(h('div', { className: 'card' }, h('h2', {}, 'Kein Kurs ausgewählt'), h('p', { className: 'mut' }, 'Erstelle zuerst einen Kurs – dann kann der Tutor zu deinem Stoff antworten.')));
       return out;
@@ -196,10 +213,10 @@
       bubbles.append(m.err ? h('div', { className: 'ln-bub a err' }, m.a) : h('div', { className: 'ln-bub a' }, m.a, m.svg ? h('div', { className: 'ln-svg', innerHTML: m.svg }) : null));
     }
     const q = h('input', { className: 'ln-field', placeholder: 'Deine Frage zum Stoff …', autocomplete: 'off' });
-    const send = h('button', { className: 'btn', disabled: LV.sending || AI.full() }, 'Senden');
+    const send = h('button', { className: 'btn', disabled: LV.sending || AI.full() || AI.blocked() }, 'Senden');
     const ask = async () => {
       const text = q.value.trim(); if (!text || LV.sending) return;
-      if (AI.full()) { toast('Token-Limit erreicht'); return; }
+      const svc = AI.usage().service; if (svc && svc.blocked) { toast(svc.message || 'KI ist gerade gesperrt'); return; } if (AI.full()) { toast('Token-Limit erreicht'); return; }
       q.value = ''; LV.sending = true; LV.chat.push({ q: text, a: 'Denke nach …' }); rerender();
       try { const r = await AI.askTutor(c, text); const last = LV.chat[LV.chat.length - 1]; last.a = r.answer || '-'; last.svg = r.svg; }
       catch (e) { const last = LV.chat[LV.chat.length - 1]; last.a = String(e.message || e); last.err = true; }
