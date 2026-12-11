@@ -49,7 +49,7 @@ Android baut die CI (`.github/workflows/android.yml`), lokal wird das Android-SD
 
 ## Konto & KI
 
-- Die App startet mit der **StudyIt-Anmeldung** (Firebase Auth, Benutzername oder E-Mail + Passwort).
+- Die App startet mit der **StudyIt-Anmeldung** (Firebase Auth, Benutzername oder E-Mail + Passwort). Der 2FA-Code ist einklappbar; das Register-Passwort kann als Account-Passwort übernommen werden.
 - KI-Anfragen (Kurse, Tutor) gehen ausschließlich über den **Cloudflare Worker** in `worker/`.
 - Der **DeepSeek-API-Key liegt nur als Worker-Secret** vor und wird nie an die App ausgeliefert.
 - Jedes Konto hat **80.000 Tokens**; der Worker zählt den Verbrauch in D1 und lehnt Anfragen über dem Limit ab.
@@ -57,9 +57,9 @@ Android baut die CI (`.github/workflows/android.yml`), lokal wird das Android-SD
 
 ## Versionierung & Releases
 
-- **Release-Versionen** haben immer das Format `0.NN.00` (z. B. `0.14.0`) und werden nur veröffentlicht, wenn Build und Tests grün sind.
+- **Release-Versionen** haben immer das Format `0.NN.00` (z. B. `0.15.0`) und werden nur veröffentlicht, wenn Build und Tests grün sind.
 - **Nightly-Builds** (`nightly`-Branch) erhalten automatisch `0.NN.(patch+1)-<run>` und dienen nur zum Testen.
-- Ein Release entsteht durch einen Tag `v0.14.0`: Der Release-Workflow baut Windows-Installer und die Android-APK und veröffentlicht sie als GitHub-Release inklusive `latest.json` für den Updater.
+- Ein Release entsteht durch einen Tag `v0.15.0`: Der Release-Workflow baut Windows-Installer und die Android-APK und veröffentlicht sie als GitHub-Release inklusive `latest.json` für den Updater.
 - Nightly-Releases werden vom `nightly`-Workflow erzeugt; der stabile Updater liest `releases/latest/download/latest.json`.
 
 ## Firebase

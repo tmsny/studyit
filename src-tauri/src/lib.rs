@@ -195,6 +195,51 @@ async fn ai_usage(token: String, endpoint: String) -> Result<Value, String> {
     Ok(v)
 }
 
+// Setzt das Firebase-Passwort auf das Register-Passwort (oder ein eingegebenes Passwort).
+#[tauri::command]
+async fn set_account_password(
+    s: State<'_, App>,
+    api_key: String,
+    id_token: String,
+    password: Option<String>,
+) -> Result<(), String> {
+    let api_key = api_key.trim().to_string();
+    let id_token = id_token.trim().to_string();
+    if api_key.is_empty() || id_token.is_empty() {
+        return Err("Bitte zuerst anmelden.".into());
+    }
+    let pw = match password.map(|p| p.trim().to_string()).filter(|p| !p.is_empty()) {
+        Some(p) => p,
+        None => {
+            let creds = s.creds.lock().map_err(|_| "Interner Fehler".to_string())?;
+            creds.as_ref().map(|(_, p)| p.clone())
+                .ok_or("Kein Register-Passwort verfügbar – bitte Passwort eingeben.")?
+        }
+    };
+    if pw.chars().count() < 6 {
+        return Err("Passwort zu kurz (mind. 6 Zeichen).".into());
+    }
+    let client = Client::builder()
+        .timeout(std::time::Duration::from_secs(30))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let res = client
+        .post(format!("https://identitytoolkit.googleapis.com/v1/accounts:update?key={}", api_key))
+        .json(&json!({ "idToken": id_token, "password": pw, "returnSecureToken": false }))
+        .send()
+        .await
+        .map_err(|e| format!("Netzwerkfehler: {}", e))?;
+    let status = res.status();
+    let text = res.text().await.unwrap_or_default();
+    if !status.is_success() {
+        let msg = serde_json::from_str::<Value>(&text).ok()
+            .and_then(|v| v["error"]["message"].as_str().map(|s| s.to_string()))
+            .unwrap_or_else(|| text.chars().take(200).collect());
+        return Err(format!("Firebase: {}", msg));
+    }
+    Ok(())
+}
+
 #[tauri::command]
 fn open_url(app: tauri::AppHandle, url: String) -> Result<(), String> {
     use tauri_plugin_opener::OpenerExt;
@@ -403,6 +448,7 @@ pub fn run() {
             open_url,
             ai_chat,
             ai_usage,
+            set_account_password,
             #[cfg(any(target_os = "macos", windows, target_os = "linux"))]
             updates::check_update,
             #[cfg(any(target_os = "macos", windows, target_os = "linux"))]

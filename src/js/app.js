@@ -69,6 +69,12 @@ function setChannel(ch) {
 }
 // ---------- Changelog ----------
 const CHANGELOG = [
+  { v: '0.15.0', title: 'Konto & Komfort', items: [
+    'Register-Passwort kann als StudyIt-Passwort übernommen werden.',
+    'Der 2FA-Code lässt sich im Login ein- und ausklappen.',
+    'Die Anmeldung bleibt standardmäßig gespeichert – auch nach Updates.',
+    'Das KI-Budget wird farbig und in Prozent angezeigt.'
+  ] },
   { v: '0.14.0', title: 'Konto & KI-Limit', items: [
     'Anmeldung beim Start über dein StudyIt-Konto (Benutzername oder E-Mail + Passwort).',
     'KI-Anfragen laufen über einen Cloudflare-Worker – der API-Key ist nie in der App gespeichert.',
@@ -287,6 +293,39 @@ const addReminder = (date, again) => {
   f.onsubmit = safe(async e => { e.preventDefault(); await api('save_reminder', Object.fromEntries(new FormData(f))); $('sheet').close(); again(); });
   sheet(f);
 };
+function accountSecurityCard() {
+  let user = 'angemeldet';
+  try { user = window.studyitSync?.status?.().user || user; } catch { }
+  const pw = h('input', { type: 'password', placeholder: 'Register-Passwort (leer = gespeichert)', autocomplete: 'current-password' });
+  const msg = h('p', { className: 'err' });
+  const box = h('div', { style: 'margin-top:8px' }, pw,
+    h('button', {
+      className: 'btn', style: 'width:100%;margin-top:8px',
+      onclick: async () => {
+        msg.textContent = '';
+        try {
+          const token = await window.studyitFirebase.getToken();
+          if (!token) throw new Error('Bitte zuerst anmelden.');
+          await invoke('set_account_password', {
+            apiKey: window.STUDYIT_FIREBASE.apiKey,
+            idToken: token,
+            password: pw.value.trim() || null
+          });
+          toast('Account-Passwort übernommen');
+        } catch (e) { msg.textContent = String(e.message || e); }
+      }
+    }, 'Als Account-Passwort übernehmen'));
+  box.hidden = true;
+  const chk = h('input', { type: 'checkbox', onchange: () => { box.hidden = !chk.checked; } });
+  return h('div', { className: 'card' },
+    h('h2', {}, 'Konto & Sicherheit'),
+    h('p', { className: 'mut' }, 'Angemeldet als ' + user),
+    h('label', { style: 'display:flex;gap:10px;align-items:flex-start;margin-top:6px;font-size:.9rem' },
+      chk, h('span', {}, 'Register-Passwort als StudyIt-Passwort verwenden')),
+    h('p', { className: 'mut', style: 'margin:6px 0 0' }, 'Deine Anmeldung bleibt auch nach Updates erhalten. Das Passwort wird nie im Klartext gespeichert.'),
+    box, msg);
+}
+
 const V = {};
 
 V.home = {
@@ -443,6 +482,7 @@ V.set = {
         h('button', { className: 'btn tonal', style: 'margin-top:12px;width:100%', onclick: async () => { await invoke('logout'); $('shell').hidden = true; $('login').hidden = false; } }, android ? 'Abmelden' : 'Abmelden & gespeicherte Logindaten löschen'),
         h('p', { className: 'mut' }, android ? 'Gespeicherte Logindaten werden auf diesem Gerät nicht im Systemtresor abgelegt.' : 'Gespeicherte Logindaten liegen verschlüsselt im Windows-Tresor; das Passwort sieht nur das Rust-Backend.'),
         h('button', { className: 'btn ghost', style: 'margin-top:8px;width:100%', onclick: () => { Object.keys(localStorage).filter(k => k.startsWith('si.c.')).forEach(k => localStorage.removeItem(k)); toast('Zwischenspeicher geleert'); } }, 'Zwischenspeicher leeren')),
+      accountSecurityCard(),
       h('div', { className: 'card' }, h('h2', {}, 'Gefahrenzone'), h('button', { className: 'btn danger', style: 'width:100%', onclick: () => sheet(h('h2', {}, 'Alles löschen?'), h('p', {}, 'Löscht Login, Zwischenspeicher, Einstellungen und alle lokalen App-Daten unwiderruflich.'), h('button', { className: 'btn danger', style: 'width:100%', onclick: wipeAll }, 'Ja, alles löschen')) }, 'Alles von der App löschen')),
       h('div', { className: 'card' },
         h('h2', {}, 'Updates'),

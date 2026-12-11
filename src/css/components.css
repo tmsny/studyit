@@ -54,6 +54,12 @@ dialog::backdrop{background:#0008}
 #toast{position:fixed;top:calc(env(safe-area-inset-top) + 62px);left:50%;transform:translateX(-50%);background:var(--p);color:var(--onp);padding:10px 20px;border-radius:9999px;font-weight:700;z-index:50;display:none}
 #login{max-width:420px;margin:12vh auto;padding:0 16px}
 .login-logo{display:block;width:100%;max-width:320px;height:auto;margin:0 auto 16px;border-radius:18px;box-shadow:0 10px 30px #0005}
+.tfa-box{margin:10px 0}
+.tfa-box summary{cursor:pointer;color:var(--mut);font-size:.85rem;list-style:none;display:flex;align-items:center;gap:6px;padding:4px 2px;user-select:none}
+.tfa-box summary::-webkit-details-marker{display:none}
+.tfa-box summary::before{content:'▸';transition:transform .2s var(--ease)}
+.tfa-box[open] summary::before{transform:rotate(90deg)}
+.tfa-box input{margin-top:8px}
 /* v0.3 Expressive-Erweiterungen */
 #status{position:fixed;top:calc(env(safe-area-inset-top) + 62px);right:14px;background:var(--s2);color:var(--fg);padding:6px 14px;border-radius:9999px;font-size:.8rem;font-weight:700;z-index:40;opacity:0;transform:translateY(-8px);transition:all .35s var(--ease);pointer-events:none}
 #status.show{opacity:1;transform:none}

@@ -55,7 +55,8 @@
 .ln-quota{margin:10px 0}
 .ln-quota .row{margin-bottom:6px}
 .ln-qbar{height:12px;border-radius:9999px;background:var(--s2);overflow:hidden}
-.ln-qbar i{display:block;height:100%;border-radius:9999px;background:var(--p);transition:width .35s var(--ease)}
+.ln-qbar i{display:block;height:100%;border-radius:9999px;background:linear-gradient(90deg,#1CB0F6,#58CC02);transition:width .35s var(--ease)}
+.ln-quota b{color:#1CB0F6}
 .ln-key{background:var(--s2);border-left:3px solid var(--p);border-radius:12px;padding:10px 14px;margin:16px 0;font-size:.92rem;line-height:1.45}
 .ln-key b{display:block;font-size:.68rem;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);margin-bottom:2px}
 .ln-goal{padding:10px 0 4px}

@@ -14,9 +14,12 @@
   async function token() {
     const FB = window.studyitFirebase;
     if (!FB || typeof FB.getToken !== 'function') throw new Error('Anmeldung ist nicht verfügbar.');
-    const t = await FB.getToken();
-    if (!t) throw new Error('Bitte zuerst anmelden.');
-    return t;
+    // Beim App-Start kann Firebase den gespeicherten Nutzer erst kurz danach liefern.
+    for (let i = 0; i < 30; i++) {
+      try { const t = await FB.getToken(); if (t) return t; } catch { }
+      await new Promise(r => setTimeout(r, 200));
+    }
+    throw new Error('Bitte zuerst anmelden.');
   }
 
   function applyQuota(q) {
