@@ -3,6 +3,8 @@
 /src-tauri/node_modules
 /session
 /dist
+/worker/.wrangler
+/worker/.dev.vars
 build.log
 *.log
 .DS_Store

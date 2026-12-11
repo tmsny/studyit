@@ -1,0 +1,15 @@
+name = "studyit-ai"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "studyit-sync"
+database_id = "97bdbf01-cc96-44c0-ac1c-97f6a25fbe9b"
+
+[vars]
+FIREBASE_PROJECT_ID = "newcolor---main"
+TOKEN_LIMIT = "80000"
+DEEPSEEK_BASE_URL = "https://api.deepseek.com"
+DEEPSEEK_MODEL = "deepseek-chat"
