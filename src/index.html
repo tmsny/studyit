@@ -2,8 +2,20 @@
 <html lang="de" data-theme="ocean" data-mode="dark"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>StudyIt</title>
-<link rel="stylesheet" href="css/theme.css"><link rel="stylesheet" href="css/components.css"><link rel="stylesheet" href="css/calendar.css"><link rel="stylesheet" href="css/lernplan.css"><link rel="stylesheet" href="css/sync.css"><link rel="stylesheet" href="css/karten.css"><link rel="stylesheet" href="css/lernen.css"></head>
+<link rel="stylesheet" href="css/theme.css"><link rel="stylesheet" href="css/components.css"><link rel="stylesheet" href="css/calendar.css"><link rel="stylesheet" href="css/lernplan.css"><link rel="stylesheet" href="css/sync.css"><link rel="stylesheet" href="css/karten.css"><link rel="stylesheet" href="css/lernen.css"><link rel="stylesheet" href="css/auth.css"></head>
 <body>
+<div id="fauth">
+  <form id="fauth-form" class="fauth-card">
+    <h1 class="display">StudyIt</h1>
+    <p class="mut">Melde dich mit deinem StudyIt-Konto an.</p>
+    <input id="fa-user" placeholder="Benutzername oder E-Mail" autocomplete="username" required>
+    <input id="fa-pass" type="password" placeholder="Passwort (min. 6 Zeichen)" autocomplete="current-password" required>
+    <button class="btn" id="fa-login" type="submit" style="width:100%;margin-top:10px">Anmelden</button>
+    <button class="btn ghost" id="fa-register" type="button" style="width:100%;margin-top:8px">Konto erstellen</button>
+    <p id="fa-err" class="err"></p>
+    <p class="mut fauth-note">Dein KI-Zugang läuft über den StudyIt-Cloud-Worker. Der API-Key ist nur dort gespeichert – nie in der App.</p>
+  </form>
+</div>
 <form id="login" hidden>
   <img src="assets/logo.jpg" alt="StudyIt" class="login-logo">
   <input id="school" placeholder="Schule (z. B. fallmerayer)" required>
@@ -20,5 +32,5 @@
   </div></div>
   <nav id="nav"></nav><main id="main"></main></div>
 <dialog id="sheet"></dialog><div id="toast"></div><div id="status"></div>
-<script src="js/theme.js"></script><script src="js/parser.js"></script><script src="js/calendar.js"></script><script src="js/icons.js"></script><script src="js/app.js"></script><script src="js/lernplan.js"></script><script src="js/srs.js"></script><script src="vendor/ankiimport.js"></script><script src="js/karten.js"></script><script src="js/ki.js"></script><script src="js/lernen.js"></script><script src="js/firebase-config.js"></script><script src="vendor/firebase-bundle.js"></script><script src="js/sync.js"></script><script src="js/mobile.js"></script>
+<script src="js/theme.js"></script><script src="js/parser.js"></script><script src="js/calendar.js"></script><script src="js/icons.js"></script><script src="js/app.js"></script><script src="js/lernplan.js"></script><script src="js/srs.js"></script><script src="vendor/ankiimport.js"></script><script src="js/karten.js"></script><script src="js/ki.js"></script><script src="js/lernen.js"></script><script src="js/firebase-config.js"></script><script src="vendor/firebase-bundle.js"></script><script src="js/sync.js"></script><script src="js/auth.js"></script><script src="js/mobile.js"></script>
 </body></html>

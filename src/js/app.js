@@ -36,7 +36,7 @@ async function checkUpdate(manual) {
     const channel = S.channel === 'nightly' ? 'nightly' : 'stable';
     const info = await invoke('check_update', { channel });
     if (!info) {
-      if (manual) toast(channel === 'nightly' ? 'Du hast die neueste Nightly-Version' : (/Android/i.test(navigator.userAgent) ? 'Keine Stable-Version fÃ¼r Android â€“ bitte Nightly wÃ¤hlen' : 'Du hast die neueste Version'));
+      if (manual) toast(channel === 'nightly' ? 'Du hast die neueste Nightly-Version' : (/Android/i.test(navigator.userAgent) ? 'Keine Stable-Version für Android – bitte Nightly wählen' : 'Du hast die neueste Version'));
       return;
     }
     sheet(
@@ -69,6 +69,12 @@ function setChannel(ch) {
 }
 // ---------- Changelog ----------
 const CHANGELOG = [
+  { v: '0.14.0', title: 'Konto & KI-Limit', items: [
+    'Anmeldung beim Start über dein StudyIt-Konto (Benutzername oder E-Mail + Passwort).',
+    'KI-Anfragen laufen über einen Cloudflare-Worker – der API-Key ist nie in der App gespeichert.',
+    'Jedes Konto hat 80.000 Tokens; der Verbrauch wird in Prozent angezeigt.',
+    'Ist das Limit erreicht, lehnt der Worker weitere KI-Anfragen ab.'
+  ] },
   { v: '0.13.0', title: 'KI-Kurse & sauberer Aufbau', items: [
     'Neuer Bereich „Kurse": Lernpfad aus eigenem Stoff (Text, TXT oder MD) per DeepSeek.',
     'Didaktischer Aufbau: Lernziel pro Lektion, einfache Erklärungen, Beispiele, Merksätze und sinnvolle Lernskizzen.',

@@ -21,6 +21,7 @@ studyit/
 │  ├─ vendor/               Gebündelte Fremdbibliotheken (Firebase, sql.js, Anki-Parser)
 │  └─ assets/               Logo & statische Dateien
 ├─ src-tauri/               Rust-Backend, Tauri-Konfiguration, Icons
+├─ worker/                  Cloudflare Worker (KI-Proxy, Token-Limit, DeepSeek-Secret)
 ├─ firebase/                Firestore-Regeln & Anleitung
 ├─ .github/workflows/       Nightly- und Release-Builds
 ├─ firebase.json
@@ -46,11 +47,19 @@ $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = ""
 
 Android baut die CI (`.github/workflows/android.yml`), lokal wird das Android-SDK benötigt.
 
+## Konto & KI
+
+- Die App startet mit der **StudyIt-Anmeldung** (Firebase Auth, Benutzername oder E-Mail + Passwort).
+- KI-Anfragen (Kurse, Tutor) gehen ausschließlich über den **Cloudflare Worker** in `worker/`.
+- Der **DeepSeek-API-Key liegt nur als Worker-Secret** vor und wird nie an die App ausgeliefert.
+- Jedes Konto hat **80.000 Tokens**; der Worker zählt den Verbrauch in D1 und lehnt Anfragen über dem Limit ab.
+- Einrichtung und Zurücksetzen des Limits: siehe [`worker/README.md`](worker/README.md).
+
 ## Versionierung & Releases
 
-- **Release-Versionen** haben immer das Format `0.NN.00` (z. B. `0.13.0`) und werden nur veröffentlicht, wenn Build und Tests grün sind.
+- **Release-Versionen** haben immer das Format `0.NN.00` (z. B. `0.14.0`) und werden nur veröffentlicht, wenn Build und Tests grün sind.
 - **Nightly-Builds** (`nightly`-Branch) erhalten automatisch `0.NN.(patch+1)-<run>` und dienen nur zum Testen.
-- Ein Release entsteht durch einen Tag `v0.13.0`: Der Release-Workflow baut Windows-Installer und die Android-APK und veröffentlicht sie als GitHub-Release inklusive `latest.json` für den Updater.
+- Ein Release entsteht durch einen Tag `v0.14.0`: Der Release-Workflow baut Windows-Installer und die Android-APK und veröffentlicht sie als GitHub-Release inklusive `latest.json` für den Updater.
 - Nightly-Releases werden vom `nightly`-Workflow erzeugt; der stabile Updater liest `releases/latest/download/latest.json`.
 
 ## Firebase

@@ -27,35 +27,36 @@
   const close = (a, b) => { a = norm(a); b = norm(b); return !!a && (a === b || (b.length >= 5 && lev(a, b) <= Math.floor(b.length * 0.2))); };
 
   // ---------- Kopf / Statistik ----------
+  const fmtN = n => Number(n || 0).toLocaleString('de-DE');
+
+  function quotaBar(u) {
+    return h('div', { className: 'ln-quota' },
+      h('div', { className: 'row' }, h('b', {}, `${u.percent} %`), h('span', { className: 'mut' }, `${fmtN(u.used)} / ${fmtN(u.limit)} Tokens`)),
+      h('div', { className: 'ln-qbar' }, h('i', { style: `width:${u.percent}%` })),
+      h('p', { className: 'mut', style: 'margin:6px 0 0' }, u.full
+        ? 'Limit erreicht – neue KI-Anfragen werden abgelehnt.'
+        : `Noch ${fmtN(u.remaining)} Tokens verfügbar.`));
+  }
+
+  function quotaSheet() {
+    const u = AI.usage();
+    sheet(h('h2', {}, 'KI-Nutzung'), quotaBar(u),
+      h('p', { className: 'mut' }, 'Jedes Konto hat 80.000 Tokens. Der API-Key liegt ausschließlich im Cloudflare-Worker, nie in der App.'),
+      h('button', { className: 'btn ghost', style: 'width:100%;margin-top:10px', onclick: async () => { try { await AI.refreshQuota(); quotaSheet(); } catch (e) { toast(String(e.message || e)); } } }, 'Aktualisieren'));
+  }
+
   function statsRow() {
     const u = AI.usage();
     return h('div', { className: 'wrap', style: 'margin:2px 0 12px' },
       h('span', { className: 'pill p' }, `⚡ ${P.xp} XP`),
       h('span', { className: 'pill tc' }, `🔥 ${streak()} Tag${streak() === 1 ? '' : 'e'}`),
-      h('span', { className: 'pill' }, `💸 ${u.spent.toFixed(6)} / ${u.limit} $`),
-      u.full ? h('span', { className: 'pill tc' }, 'KI-Limit') : null,
-      h('button', { className: 'pill', style: 'border:0;cursor:pointer', title: 'KI-Zugang verwalten', onclick: kiSheet }, AI.hasKey() ? '⚙ KI' : '⚙ KI einrichten'));
+      h('button', { className: 'pill', style: 'border:0;cursor:pointer', title: 'KI-Nutzung', onclick: quotaSheet }, `🧠 ${u.percent} %`),
+      u.full ? h('span', { className: 'pill tc' }, 'KI-Limit') : null);
   }
 
-  const usageText = () => { const u = AI.usage(); return `${u.spent.toFixed(6)} / ${u.limit} $ · ${u.tokens} Tokens · ${u.calls} Anfragen`; };
-
-  function kiForm(after) {
-    const inp = h('input', { type: 'password', placeholder: 'sk-… (DeepSeek API-Key)', value: AI.cfg().key, autocomplete: 'off' });
-    const lim = h('input', { type: 'number', step: '0.01', min: '0.01', value: AI.cfg().limit, style: 'max-width:110px' });
-    const info = h('p', { className: 'mut', style: 'margin:8px 0 0' }, usageText());
-    const save = h('button', { className: 'btn', onclick: () => { AI.setKey(inp.value); AI.setLimit(lim.value); info.textContent = usageText(); toast(AI.hasKey() ? 'API-Key gespeichert' : 'Key entfernt'); if (after) after(); } }, 'Speichern');
-    const reset = h('button', { className: 'btn ghost', onclick: () => { AI.resetUsage(); info.textContent = usageText(); toast('Zähler zurückgesetzt'); if (after) after(); } }, 'Zähler zurücksetzen');
-    return [
-      h('div', { className: 'ln-field-wrap' }, inp),
-      h('div', { className: 'row', style: 'margin-top:10px;gap:10px;flex-wrap:wrap' },
-        h('div', { className: 'row', style: 'gap:8px' }, h('span', { className: 'mut' }, 'Limit ($)'), lim), save),
-      info, reset,
-      h('p', { className: 'mut', style: 'margin:10px 0 0' }, 'Key erstellen auf platform.deepseek.com → API Keys. Er bleibt nur auf diesem Gerät gespeichert.')
-    ];
-  }
-
-  function kiSheet() {
-    sheet(h('h2', {}, 'KI-Zugang'), h('p', { className: 'mut', style: 'margin-top:-4px' }, 'Für Lernpfad und Tutor wird ein DeepSeek-API-Key benötigt.'), ...kiForm(rerender));
+  function refreshIfNeeded() {
+    if (AI.quotaLoaded()) return;
+    AI.refreshQuota().then(() => { if (view === 'learn' || view === 'set') rerender(); }).catch(() => { });
   }
 
   function headRow() {
@@ -132,12 +133,12 @@
     const drop = h('div', { className: 'ln-drop', onclick: () => file.click() },
       h('big', {}, '📄'), h('span', {}, 'TXT oder MD wählen'), h('small', { className: 'mut' }, 'PDF/Bild: Text bitte einfügen'));
     const nsel = h('select', { className: 'ln-select', style: 'max-width:90px' }, [3, 4].map(n => h('option', { value: n, selected: n === LV.n }, String(n))));
-    const gen = h('button', { className: 'btn', style: 'width:100%;margin-top:12px', disabled: !AI.hasKey() }, 'Lernpfad erzeugen');
+    const gen = h('button', { className: 'btn', style: 'width:100%;margin-top:12px', disabled: AI.full() }, 'Lernpfad erzeugen');
     const st = h('div', { className: 'mut', style: 'margin-top:8px;white-space:pre-wrap' });
     const upd = () => {
       const n = ta.value.trim().length;
       cnt.textContent = n + ' Zeichen' + (n < 200 ? ' (min. 200)' : n > AI.MAX_CHARS ? ' · Spar-Modus: ~5000 Zeichen' : '');
-      gen.disabled = n < 200 || !AI.hasKey() || AI.full();
+      gen.disabled = n < 200 || AI.full();
     };
     ta.oninput = upd;
     file.onchange = async () => {
@@ -175,9 +176,8 @@
       h('p', { className: 'mut', style: 'margin:14px 0 6px' }, 'Oder Text direkt einfügen / bearbeiten:'),
       ta,
       h('div', { className: 'row', style: 'margin-top:10px;flex-wrap:wrap;gap:8px' }, cnt, h('div', { className: 'row', style: 'gap:6px' }, nsel, h('span', { className: 'mut' }, 'Lektionen'))),
-      gen, st,
-      !AI.hasKey() ? h('button', { className: 'btn ghost', style: 'width:100%;margin-top:8px', onclick: kiSheet }, 'KI-Zugang einrichten') : null));
-    if (AI.full()) out.push(h('div', { className: 'card' }, h('p', { className: 'mut' }, 'Das Kostenlimit ist erreicht. Erhöhe es unter „KI-Zugang“ oder setze den Zähler zurück.')));
+      gen, st));
+    if (AI.full()) out.push(h('div', { className: 'card' }, h('p', { className: 'mut' }, 'Dein Token-Limit ist erreicht – neue KI-Anfragen werden abgelehnt.'), h('button', { className: 'btn ghost', style: 'margin-top:8px', onclick: quotaSheet }, 'KI-Nutzung ansehen')));
     return out;
   }
 
@@ -199,7 +199,7 @@
     const send = h('button', { className: 'btn', disabled: LV.sending || AI.full() }, 'Senden');
     const ask = async () => {
       const text = q.value.trim(); if (!text || LV.sending) return;
-      if (AI.full()) { toast('Kostenlimit erreicht'); return; }
+      if (AI.full()) { toast('Token-Limit erreicht'); return; }
       q.value = ''; LV.sending = true; LV.chat.push({ q: text, a: 'Denke nach …' }); rerender();
       try { const r = await AI.askTutor(c, text); const last = LV.chat[LV.chat.length - 1]; last.a = r.answer || '-'; last.svg = r.svg; }
       catch (e) { const last = LV.chat[LV.chat.length - 1]; last.a = String(e.message || e); last.err = true; }
@@ -346,7 +346,10 @@
   // ---------- Ansicht ----------
   V.learn = {
     title: 'Kurse',
-    render: () => LV.mode === 'new' ? newView() : LV.mode === 'tutor' ? tutorView() : pathView()
+    render: () => {
+      refreshIfNeeded();
+      return LV.mode === 'new' ? newView() : LV.mode === 'tutor' ? tutorView() : pathView();
+    }
   };
 
   // Dashboard-Karte
@@ -381,15 +384,17 @@
     if (e.key === 'Enter' && go1 && !go1.disabled && (a?.tagName !== 'TEXTAREA' || e.ctrlKey)) { e.preventDefault(); go1.click(); }
   });
 
-  // KI-Zugang zusätzlich eingeklappt in den Optionen
+  // KI-Nutzung zusätzlich eingeklappt in den Optionen
   const _set = V.set.render;
   V.set.render = (...a) => {
     const n = _set(...a);
     try {
+      refreshIfNeeded();
       const box = h('details', { className: 'card' },
-        h('summary', { style: 'cursor:pointer;font-weight:700' }, 'KI-Zugang (Kurse)'),
-        h('p', { className: 'mut', style: 'margin:8px 0 0' }, 'DeepSeek-API-Key und Kostenlimit für Lernpfad und Tutor.'),
-        ...kiForm());
+        h('summary', { style: 'cursor:pointer;font-weight:700' }, 'KI-Nutzung (Kurse)'),
+        h('p', { className: 'mut', style: 'margin:8px 0 10px' }, '80.000 Tokens pro Konto. Der API-Key liegt nur im Cloudflare-Worker.'),
+        quotaBar(AI.usage()),
+        h('button', { className: 'btn ghost', style: 'width:100%;margin-top:10px', onclick: async () => { try { await AI.refreshQuota(); go('set'); } catch (e) { toast(String(e.message || e)); } } }, 'Aktualisieren'));
       const i = n.findIndex(x => x && x.textContent && x.textContent.includes('Gefahrenzone'));
       n.splice(i >= 0 ? i : Math.max(0, n.length - 1), 0, box);
     } catch { }

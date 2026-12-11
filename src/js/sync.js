@@ -193,13 +193,7 @@
           sheet(h('h2', {}, 'Konto & Cloud-Daten löschen?'), h('p', {}, 'Löscht dein Cloud-Konto und alle synchronisierten Daten. Die Daten auf deinen Geräten bleiben erhalten.'), pw, err,
             h('button', { className: 'btn danger', style: 'width:100%;margin-top:8px', onclick: async () => { try { await deleteAll(pw.value); $('sheet').close(); toast('Konto gelöscht'); go('set'); } catch (e) { err.textContent = String(e.message || e); } } }, 'Ja, endgültig löschen')); } }, 'Konto & Cloud-Daten löschen'));
     }
-    let mode = 'in';
-    const f = (p, o = {}) => h('input', { placeholder: p, ...o }), email = f('E-Mail', { type: 'email', autocomplete: 'email' }), pw = f('Passwort', { type: 'password', autocomplete: 'current-password' }), pw2 = f('Passwort wiederholen', { type: 'password', autocomplete: 'new-password' });
-    const rep = h('div', {}, pw2), err = h('p', { className: 'err' }); rep.hidden = true;
-    const seg = h('div', { className: 'seg', style: 'margin:8px 0' }, [['in', 'Anmelden'], ['up', 'Registrieren']].map(([v, l]) => h('button', { className: v === mode ? 'on' : '', onclick: e => { mode = v; rep.hidden = v === 'in'; go2.textContent = v === 'in' ? 'Anmelden' : 'Registrieren'; [...seg.children].forEach(b => b.classList.toggle('on', b === e.currentTarget)); } }, l)));
-    const go2 = h('button', { className: 'btn', style: 'width:100%;margin-top:8px', onclick: async () => { err.textContent = ''; go2.disabled = true; try { if (mode === 'in') await signIn(email.value, pw.value); else await signUp(email.value, pw.value, pw2.value); toast('Angemeldet'); } catch (e) { err.textContent = String(e.message || e); } finally { go2.disabled = false; } } }, 'Anmelden');
-    const forgot = h('button', { className: 'btn ghost', style: 'width:100%;margin-top:8px', onclick: async () => { err.textContent = ''; if (!email.value.trim()) { err.textContent = 'Bitte zuerst deine E-Mail eintragen'; return; } try { await FB.reset(email.value.trim()); toast('E-Mail zum Zurücksetzen gesendet'); } catch (e) { err.textContent = nice(e); } } }, 'Passwort vergessen?');
-    return h('div', { className: 'card' }, h('h2', {}, 'Cloud-Sync'), h('p', { className: 'mut' }, 'Melde dich an, um Einstellungen, Hausaufgaben-Häkchen und Lernplan zwischen deinen Geräten abzugleichen. Register-Zugangsdaten werden nie übertragen. Funktioniert auch offline.'), seg, email, pw, rep, err, go2, forgot);
+    return h('div', { className: 'card' }, h('h2', {}, 'Cloud-Sync'), h('p', { className: 'mut' }, 'Die Anmeldung erfolgt beim Start der App. Einstellungen, Aufgaben-Häkchen und Lernplan werden danach automatisch abgeglichen.'));
   }
   const _sr = V.set.render;
   V.set.render = (...a) => { const n = _sr(...a), i = n.findIndex(x => x && x.textContent && x.textContent.startsWith('Account & Sync')); n.splice(i >= 0 ? i + 1 : Math.max(0, n.length - 1), 0, card()); return n; };

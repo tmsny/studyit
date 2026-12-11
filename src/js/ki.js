@@ -1,25 +1,46 @@
-// KI-Kurse: DeepSeek-Anbindung, Lernpfad-Generierung, Tutor-Suche.
-// Portiert aus dem Studity-Projekt (Dokumente/Studyti/studity-web), an StudyIt angepasst.
+// KI-Kurse über den Cloudflare-Worker: Firebase-Token, 80.000-Token-Limit, kein Key in der App.
 (() => {
   const invoke = window.__TAURI__?.core?.invoke;
-  const DEF = { key: '', limit: 0.03, spent: 0, calls: 0, tokens: 0, model: 'deepseek-chat', base: 'https://api.deepseek.com' };
-  let C = Object.assign({}, DEF, ls('si.ai', {}));
-  const PRICE_IN = 0.28, PRICE_OUT = 0.42;   // USD pro 1M Tokens (DeepSeek)
+  const ENDPOINT = 'https://studyit-ai.tomy-blasbichler.workers.dev';
   const MAX_CHARS = 5000;
+  const DEFAULT_LIMIT = 80000;
+  let Q = { used: 0, limit: DEFAULT_LIMIT, remaining: DEFAULT_LIMIT, percent: 0 };
+  let loaded = false, quotaReq = null;
 
-  const saveCfg = () => save('si.ai', C);
-  const cfg = () => C;
-  const setKey = k => { C.key = String(k || '').trim(); saveCfg(); };
-  const setLimit = v => { const n = parseFloat(String(v).replace(',', '.')); if (Number.isFinite(n) && n > 0) { C.limit = n; saveCfg(); } };
-  const resetUsage = () => { C.spent = 0; C.calls = 0; C.tokens = 0; saveCfg(); };
-  const hasKey = () => !!C.key;
-  const full = () => C.spent >= C.limit;
-  const usage = () => ({ spent: C.spent, limit: C.limit, calls: C.calls, tokens: C.tokens, full: full() });
+  const usage = () => ({ ...Q, full: Q.remaining <= 0 });
+  const full = () => Q.remaining <= 0;
+  const quotaLoaded = () => loaded;
 
-  function record(u) {
-    const pt = Math.max(0, Number(u?.prompt_tokens) || 0), ct = Math.max(0, Number(u?.completion_tokens) || 0);
-    C.spent = Math.round((C.spent + pt * PRICE_IN / 1e6 + ct * PRICE_OUT / 1e6) * 1e6) / 1e6;
-    C.tokens += pt + ct; C.calls += 1; saveCfg();
+  async function token() {
+    const FB = window.studyitFirebase;
+    if (!FB || typeof FB.getToken !== 'function') throw new Error('Anmeldung ist nicht verfügbar.');
+    const t = await FB.getToken();
+    if (!t) throw new Error('Bitte zuerst anmelden.');
+    return t;
+  }
+
+  function applyQuota(q) {
+    if (!q || typeof q !== 'object') return;
+    const limit = Math.max(1, Number(q.limit) || Q.limit || DEFAULT_LIMIT);
+    const used = Math.max(0, Number(q.used) || 0);
+    Q = {
+      used, limit,
+      remaining: Math.max(0, limit - used),
+      percent: Math.min(100, Math.round((used / limit) * 1000) / 10)
+    };
+    loaded = true;
+  }
+
+  async function refreshQuota() {
+    if (quotaReq) return quotaReq;
+    quotaReq = (async () => {
+      const t = await token();
+      const q = await invoke('ai_usage', { token: t, endpoint: ENDPOINT });
+      applyQuota(q);
+      return usage();
+    })();
+    try { return await quotaReq; }
+    finally { quotaReq = null; }
   }
 
   function stripFence(s) {
@@ -29,24 +50,30 @@
   }
 
   async function chat(messages, opts = {}) {
-    if (!C.key) throw new Error('Kein DeepSeek-API-Key hinterlegt. Trage ihn oben unter „KI-Zugang“ ein.');
-    if (full()) throw new Error(`Kostenlimit von ${C.limit} $ erreicht – neue KI-Anfragen sind gesperrt. Bereits erstellte Kurse bleiben nutzbar.`);
     if (!invoke) throw new Error('KI ist nur in der App verfügbar.');
+    const t = await token();
+    if (full()) throw new Error(`Dein Token-Limit von ${Q.limit.toLocaleString('de-DE')} ist erreicht.`);
     if (opts.json && !messages.some(m => /json/i.test(String(m.content || '')))) {
       messages = [...messages, { role: 'system', content: 'Antworte ausschließlich als gültiges JSON.' }];
     }
-    const r = await invoke('ai_chat', {
-      req: {
-        key: C.key,
-        base_url: C.base,
-        model: C.model,
-        messages,
-        temperature: opts.temp ?? 0.3,
-        max_tokens: opts.max_tokens ?? 7000,
-        json_mode: !!opts.json
-      }
-    });
-    record(r && r.usage);
+    let r;
+    try {
+      r = await invoke('ai_chat', {
+        req: {
+          token: t,
+          endpoint: ENDPOINT,
+          messages,
+          temperature: opts.temp ?? 0.3,
+          max_tokens: opts.max_tokens ?? 7000,
+          json_mode: !!opts.json
+        }
+      });
+    } catch (e) {
+      const message = String((e && e.message) || e);
+      if (/limit/i.test(message)) refreshQuota().catch(() => { });
+      throw new Error(message);
+    }
+    applyQuota(r && r.quota);
     const content = stripFence(r && r.content);
     if (!opts.json) return content;
     try { return JSON.parse(content); }
@@ -203,7 +230,7 @@
   }
 
   window.studyitAI = {
-    cfg, hasKey, setKey, setLimit, resetUsage, usage, full,
+    usage, full, quotaLoaded, refreshQuota,
     generateCourse, generateFlashcards, askTutor, MAX_CHARS,
     _test: { sample, cleanSvg, cleanEx, cleanLesson, chunks, top }
   };

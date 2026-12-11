@@ -105,54 +105,94 @@ mod updates_mobile {
 // DeepSeek-Anbindung für die KI-Kurse (läuft über Rust, damit es keinen CORS-Streit gibt).
 #[derive(serde::Deserialize)]
 struct AiReq {
-    key: String,
-    base_url: Option<String>,
-    model: Option<String>,
+    token: String,
+    endpoint: String,
     messages: Value,
     temperature: Option<f64>,
     max_tokens: Option<u32>,
     json_mode: Option<bool>,
 }
 
+fn ai_endpoint(value: &str) -> Result<String, String> {
+    let base = value.trim().trim_end_matches('/');
+    let allowed = base.starts_with("https://")
+        || base.starts_with("http://127.0.0.1")
+        || base.starts_with("http://localhost");
+    if !allowed || base.len() < 8 {
+        return Err("Ungültiger KI-Endpunkt.".into());
+    }
+    Ok(base.to_string())
+}
+
+fn ai_error(v: &Value, fallback: &str) -> String {
+    v["message"].as_str()
+        .or_else(|| v["error"]["message"].as_str())
+        .unwrap_or(fallback)
+        .to_string()
+}
+
+// KI-Anfrage über den Cloudflare-Worker (dort liegt der DeepSeek-Key und das Token-Limit).
 #[tauri::command]
 async fn ai_chat(req: AiReq) -> Result<Value, String> {
-    let key = req.key.trim().to_string();
-    if key.is_empty() {
-        return Err("Kein DeepSeek-API-Key hinterlegt.".into());
+    let token = req.token.trim();
+    if token.is_empty() {
+        return Err("Bitte anmelden.".into());
     }
-    let base = req.base_url.unwrap_or_else(|| "https://api.deepseek.com".into());
-    let mut body = json!({
-        "model": req.model.unwrap_or_else(|| "deepseek-chat".into()),
+    let base = ai_endpoint(&req.endpoint)?;
+    let body = json!({
         "messages": req.messages,
         "temperature": req.temperature.unwrap_or(0.3),
         "max_tokens": req.max_tokens.unwrap_or(7000),
+        "json_mode": req.json_mode.unwrap_or(false),
     });
-    if req.json_mode.unwrap_or(false) {
-        body["response_format"] = json!({ "type": "json_object" });
-    }
     let client = Client::builder()
         .timeout(std::time::Duration::from_secs(240))
         .build()
         .map_err(|e| e.to_string())?;
     let res = client
-        .post(format!("{}/chat/completions", base.trim_end_matches('/')))
-        .header("Content-Type", "application/json")
-        .header("Authorization", format!("Bearer {}", key))
+        .post(format!("{}/ai/chat", base))
+        .bearer_auth(token)
         .json(&body)
         .send()
         .await
         .map_err(|e| format!("Netzwerkfehler: {}", e))?;
     let status = res.status();
     let text = res.text().await.map_err(|e| e.to_string())?;
+    let v: Value = serde_json::from_str(&text).unwrap_or_else(|_| {
+        json!({ "message": text.chars().take(300).collect::<String>() })
+    });
     if !status.is_success() {
-        let msg = serde_json::from_str::<Value>(&text).ok()
-            .and_then(|v| v["error"]["message"].as_str().map(|s| s.to_string()))
-            .unwrap_or_else(|| text.chars().take(300).collect());
-        return Err(format!("DeepSeek: {}", msg));
+        return Err(ai_error(&v, "KI-Anfrage fehlgeschlagen."));
     }
-    let v: Value = serde_json::from_str(&text).map_err(|e| format!("Ungültige Antwort: {}", e))?;
-    let content = v["choices"][0]["message"]["content"].as_str().unwrap_or("").to_string();
-    Ok(json!({ "content": content, "usage": v.get("usage").cloned().unwrap_or(json!({})) }))
+    Ok(v)
+}
+
+#[tauri::command]
+async fn ai_usage(token: String, endpoint: String) -> Result<Value, String> {
+    let token = token.trim();
+    if token.is_empty() {
+        return Err("Bitte anmelden.".into());
+    }
+    let base = ai_endpoint(&endpoint)?;
+    let client = Client::builder()
+        .timeout(std::time::Duration::from_secs(30))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let res = client
+        .get(format!("{}/ai/usage", base))
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|e| format!("Netzwerkfehler: {}", e))?;
+    let status = res.status();
+    let text = res.text().await.map_err(|e| e.to_string())?;
+    let v: Value = serde_json::from_str(&text).unwrap_or_else(|_| {
+        json!({ "message": text.chars().take(300).collect::<String>() })
+    });
+    if !status.is_success() {
+        return Err(ai_error(&v, "KI-Nutzung konnte nicht geladen werden."));
+    }
+    Ok(v)
 }
 
 #[tauri::command]
@@ -362,6 +402,7 @@ pub fn run() {
             remove_absence_future, absence_reason, unread,
             open_url,
             ai_chat,
+            ai_usage,
             #[cfg(any(target_os = "macos", windows, target_os = "linux"))]
             updates::check_update,
             #[cfg(any(target_os = "macos", windows, target_os = "linux"))]
