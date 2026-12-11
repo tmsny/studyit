@@ -73,17 +73,44 @@
     return h('div', { className: 'seg', style: 'margin-bottom:14px;flex-wrap:wrap' }, b('path', 'Lernpfad'), b('tutor', 'Tutor'));
   }
 
+  const BLOCK_META = {
+    maintenance: { icon: '🛠️', title: 'WARTUNG', msg: 'StudyIt ist gerade in Wartung. Bitte später erneut versuchen.' },
+    banned: { icon: '⛔', title: 'GESPERRT', msg: 'Dein Konto wurde gesperrt.' },
+    disabled: { icon: '🚫', title: 'DEAKTIVIERT', msg: 'Dein Konto wurde deaktiviert.' },
+    deleted: { icon: '🗑️', title: 'GELÖSCHT', msg: 'Dieses Konto wurde gelöscht.' },
+    service_off: { icon: '📴', title: 'KI AUS', msg: 'Die KI-Funktionen sind vorübergehend deaktiviert.' }
+  };
+
+  function blockMeta(code) {
+    return BLOCK_META[code] || { icon: '⛔', title: 'GESPERRT', msg: 'Neue KI-Anfragen sind gerade nicht möglich.' };
+  }
+
+  function showBlocked() {
+    const s = AI.usage().service;
+    if (!s || !s.blocked) return false;
+    const meta = blockMeta(s.code);
+    let el = $('blocked');
+    if (!el) { el = h('div', { id: 'blocked', className: 'blocked-overlay', hidden: true }); document.body.append(el); }
+    el.replaceChildren(h('div', { className: 'blocked-card' },
+      h('div', { className: 'blocked-icon' }, meta.icon),
+      h('div', { className: 'blocked-title' }, meta.title),
+      h('p', { className: 'blocked-msg' }, s.message || meta.msg),
+      h('button', { className: 'btn', onclick: () => { el.hidden = true; quotaSheet(); } }, 'KI-Nutzung ansehen'),
+      h('button', { className: 'btn ghost', onclick: () => { el.hidden = true; } }, 'Schließen')));
+    el.onclick = e => { if (e.target === el) el.hidden = true; };
+    el.hidden = false;
+    return true;
+  }
+
   function serviceNotice() {
     const s = AI.usage().service;
     if (!s || !s.blocked) return null;
-    const title = s.code === 'maintenance' ? 'Wartung'
-      : s.code === 'banned' ? 'Konto gesperrt'
-        : s.code === 'disabled' ? 'Konto deaktiviert'
-          : s.code === 'service_off' ? 'KI vorübergehend aus' : 'Hinweis';
-    return h('div', { className: 'card', style: 'border-left:3px solid var(--er)' },
-      h('h2', {}, title),
-      h('p', { className: 'mut', style: 'margin:0' }, s.message || 'Neue KI-Anfragen sind gerade nicht möglich.'),
-      h('button', { className: 'btn ghost', style: 'margin-top:10px', onclick: quotaSheet }, 'KI-Nutzung ansehen'));
+    const meta = blockMeta(s.code);
+    return h('div', { className: 'card blocked-banner' },
+      h('div', { className: 'blocked-icon' }, meta.icon),
+      h('h2', {}, meta.title),
+      h('p', {}, s.message || meta.msg),
+      h('button', { className: 'btn tonal', style: 'margin-top:12px', onclick: showBlocked }, 'Details anzeigen'));
   }
 
   function viewHead() {
@@ -128,6 +155,7 @@
     out.push(h('p', { className: 'mut', style: 'text-align:center;margin:6px 0 0' }, `${c.lessons.length} Lektionen · ${Math.round((c.source || '').length / 100) / 10}k Zeichen Stoff`));
     const cardBtn = h('button', { className: 'btn tonal', style: 'width:100%;margin-top:14px' }, '🃏 Karteikarten erzeugen');
     cardBtn.onclick = async () => {
+      if (showBlocked()) return;
       cardBtn.disabled = true; const old = cardBtn.textContent; cardBtn.textContent = 'Erzeuge Karteikarten …';
       try {
         let list = c.flashcards;
@@ -135,7 +163,10 @@
         const n = await saveAsCards(c, list);
         cardBtn.textContent = n ? `✓ ${n} Karteikarten im Stapel „${c.title}“` : 'Alle Karten sind schon vorhanden';
         if (n) toast(`${n} Karteikarten erstellt`);
-      } catch (e) { toast(String(e.message || e)); cardBtn.disabled = false; cardBtn.textContent = old; }
+      } catch (e) {
+        toast(String(e.message || e)); cardBtn.disabled = false; cardBtn.textContent = old;
+        AI.refreshQuota().then(() => { if (AI.blocked()) showBlocked(); }).catch(() => { });
+      }
     };
     out.push(cardBtn);
     return out;
@@ -150,12 +181,12 @@
     const drop = h('div', { className: 'ln-drop', onclick: () => file.click() },
       h('big', {}, '📄'), h('span', {}, 'TXT oder MD wählen'), h('small', { className: 'mut' }, 'PDF/Bild: Text bitte einfügen'));
     const nsel = h('select', { className: 'ln-select', style: 'max-width:90px' }, [3, 4].map(n => h('option', { value: n, selected: n === LV.n }, String(n))));
-    const gen = h('button', { className: 'btn', style: 'width:100%;margin-top:12px', disabled: AI.full() || AI.blocked() }, 'Lernpfad erzeugen');
+    const gen = h('button', { className: 'btn', style: 'width:100%;margin-top:12px', disabled: AI.full() }, 'Lernpfad erzeugen');
     const st = h('div', { className: 'mut', style: 'margin-top:8px;white-space:pre-wrap' });
     const upd = () => {
       const n = ta.value.trim().length;
       cnt.textContent = n + ' Zeichen' + (n < 200 ? ' (min. 200)' : n > AI.MAX_CHARS ? ' · Spar-Modus: ~5000 Zeichen' : '');
-      gen.disabled = n < 200 || AI.full() || AI.blocked();
+      gen.disabled = n < 200 || AI.full();
     };
     ta.oninput = upd;
     file.onchange = async () => {
@@ -172,6 +203,7 @@
       try { ta.value = await f.text(); upd(); st.textContent = `✓ „${f.name}“ geladen`; } catch (er) { st.textContent = String(er.message || er); }
     };
     gen.onclick = async () => {
+      if (showBlocked()) return;
       if (gen.disabled) return;
       gen.disabled = true; st.textContent = '⏳ Die KI baut deinen Lernpfad mit Skizzen … das dauert ca. 30–90 Sekunden.';
       try {
@@ -185,7 +217,10 @@
         LV.course = c.id; LV.mode = 'path'; LV.chat = [];
         toast(made ? `Lernpfad fertig · ${made} Karteikarten erstellt` : 'Lernpfad fertig');
         rerender();
-      } catch (e) { st.textContent = '✗ ' + String(e.message || e); upd(); }
+      } catch (e) {
+        st.textContent = '✗ ' + String(e.message || e); upd();
+        AI.refreshQuota().then(() => { if (AI.blocked()) showBlocked(); }).catch(() => { });
+      }
     };
     upd();
     out.push(h('div', { className: 'card' },
@@ -213,13 +248,17 @@
       bubbles.append(m.err ? h('div', { className: 'ln-bub a err' }, m.a) : h('div', { className: 'ln-bub a' }, m.a, m.svg ? h('div', { className: 'ln-svg', innerHTML: m.svg }) : null));
     }
     const q = h('input', { className: 'ln-field', placeholder: 'Deine Frage zum Stoff …', autocomplete: 'off' });
-    const send = h('button', { className: 'btn', disabled: LV.sending || AI.full() || AI.blocked() }, 'Senden');
+    const send = h('button', { className: 'btn', disabled: LV.sending || AI.full() }, 'Senden');
     const ask = async () => {
+      if (showBlocked()) return;
       const text = q.value.trim(); if (!text || LV.sending) return;
-      const svc = AI.usage().service; if (svc && svc.blocked) { toast(svc.message || 'KI ist gerade gesperrt'); return; } if (AI.full()) { toast('Token-Limit erreicht'); return; }
+      if (AI.full()) { toast('Token-Limit erreicht'); return; }
       q.value = ''; LV.sending = true; LV.chat.push({ q: text, a: 'Denke nach …' }); rerender();
       try { const r = await AI.askTutor(c, text); const last = LV.chat[LV.chat.length - 1]; last.a = r.answer || '-'; last.svg = r.svg; }
-      catch (e) { const last = LV.chat[LV.chat.length - 1]; last.a = String(e.message || e); last.err = true; }
+      catch (e) {
+        const last = LV.chat[LV.chat.length - 1]; last.a = String(e.message || e); last.err = true;
+        AI.refreshQuota().then(() => { if (AI.blocked()) showBlocked(); }).catch(() => { });
+      }
       LV.sending = false; rerender();
       const box = $('main').querySelector('.ln-chat'); if (box) box.lastElementChild?.scrollIntoView({ block: 'end' });
     };
@@ -417,6 +456,10 @@
     } catch { }
     return n;
   };
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { const b = $('blocked'); if (b) b.hidden = true; }
+  });
 
   window.studyitLearn = { state: () => ({ courses: courses.length, xp: P.xp, streak: streak() }), startLesson };
 })();

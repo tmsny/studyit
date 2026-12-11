@@ -31,6 +31,19 @@
 .ln-bub.a{align-self:flex-start}
 .ln-bub.err{background:var(--s2);color:var(--er)}
 
+/* Gesperrt / Wartung */
+.blocked-overlay{position:fixed;inset:0;z-index:95;display:grid;place-items:center;padding:20px;background:rgba(4,10,18,.84);backdrop-filter:blur(7px)}
+.blocked-overlay[hidden]{display:none}
+.blocked-card{width:min(470px,100%);background:var(--s1);border:2px solid var(--er);border-radius:36px 36px 36px 12px;padding:30px 24px;text-align:center;box-shadow:0 26px 90px #000b}
+.blocked-icon{font-size:4.2rem;line-height:1}
+.blocked-title{font-size:2rem;font-weight:900;letter-spacing:.03em;margin:10px 0 6px;color:var(--er)}
+.blocked-msg{font-size:1.02rem;line-height:1.55;margin:8px 0 20px;color:var(--fg)}
+.blocked-card .btn{width:100%;margin-top:8px}
+.blocked-banner{border:2px solid var(--er);background:linear-gradient(135deg,var(--s1),var(--s2))}
+.blocked-banner .blocked-icon{font-size:3rem}
+.blocked-banner h2{font-size:1.45rem;margin:6px 0 4px;color:var(--er)}
+.blocked-banner p{font-size:.98rem;line-height:1.5}
+
 /* Lektion (Vollbild) */
 .ln-overlay{position:fixed;inset:0;z-index:70;display:flex;flex-direction:column;background:var(--bg);color:var(--fg);padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
 .ln-overlay[hidden]{display:none}

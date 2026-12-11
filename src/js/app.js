@@ -69,6 +69,11 @@ function setChannel(ch) {
 }
 // ---------- Changelog ----------
 const CHANGELOG = [
+  { v: '0.17.0', title: 'Deutliche Hinweise', items: [
+    'Sperre, Wartung und deaktivierte KI erscheinen als großes Vollbild, sobald man KI nutzen will.',
+    'Die Nachricht des Admins wird direkt und gut lesbar angezeigt.',
+    'Zusätzlich bleibt ein fetter Hinweis oben im Kurs-Bereich sichtbar.'
+  ] },
   { v: '0.16.0', title: 'Service & Verwaltung', items: [
     'Alle Nutzer erscheinen automatisch im neuen StudyIt-Admin-Panel.',
     'Wartungs- und Sperrhinweise werden direkt in der App angezeigt.',
