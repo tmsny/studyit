@@ -111,8 +111,13 @@
   function cleanEx(e) {
     try {
       const t = S(e.type), out = { type: t, explanation: S(e.explanation) };
-      if (t === 'mc') {
+      if (t === 'mc' || t === 'scenario') {
         const opts = (e.options || []).map(S).filter(Boolean).slice(0, 4), a = parseInt(e.answer, 10);
+        if (t === 'scenario') {
+          if (S(e.situation) && S(e.question) && opts.length >= 2 && a >= 0 && a < opts.length)
+            return { ...out, type: 'scenario', situation: S(e.situation).slice(0, 600), question: S(e.question), options: opts, answer: a };
+          return null;
+        }
         if (S(e.question) && opts.length >= 2 && a >= 0 && a < opts.length) return { ...out, question: S(e.question), options: opts, answer: a };
       } else if (t === 'tf') {
         let a = e.answer;
@@ -121,6 +126,15 @@
       } else if (t === 'cloze') {
         const txt = String(e.text || '').trim().replace(/_{2,}/g, '____');
         if (txt.split('____').length === 2 && S(e.answer)) return { ...out, text: txt, answer: S(e.answer), alternatives: (e.alternatives || []).map(S).filter(Boolean) };
+      } else if (t === 'bug') {
+        const txt = S(e.text), err = S(e.error), fix = S(e.fix);
+        if (txt.length >= 25 && err.length >= 2 && txt.includes(err) && fix) return { ...out, text: txt, error: err, fix: fix.slice(0, 200) };
+      } else if (t === 'puzzle') {
+        const items = (Array.isArray(e.items) ? e.items : []).map(S).filter(Boolean);
+        if (items.length >= 3 && items.length <= 8) return { ...out, items };
+      } else if (t === 'swipe') {
+        const cards = (Array.isArray(e.cards) ? e.cards : []).map(c => c && { text: S(c.text), answer: c.answer === true || c.answer === 'true' }).filter(c => c && c.text);
+        if (cards.length >= 3 && cards.length <= 6 && cards.every(c => typeof c.answer === 'boolean')) return { ...out, cards };
       }
     } catch { }
     return null;
@@ -150,7 +164,15 @@
     + '"flashcards":[{"front":"Verständnisfrage","back":"kurze Antwort mit Begründung"}],"exercises":['
     + '{"type":"mc","question":"..","options":["..","..","..",".."],"answer":0,"explanation":"warum"},'
     + '{"type":"tf","statement":"..","answer":true,"explanation":"warum"},'
-    + '{"type":"cloze","text":"Satz mit ____","answer":"..","alternatives":[],"explanation":"warum"}]}]}';
+    + '{"type":"cloze","text":"Satz mit ____","answer":"..","alternatives":[],"explanation":"warum"},'
+    + '{"type":"scenario","situation":"kurzer Alltags- oder Experimentssituation (2 Sätze)","question":"Was passiert bzw. was tust du?","options":["..","..",".."],"answer":0,"explanation":"warum"},'
+    + '{"type":"bug","text":"Rechnung, Formel oder Erklärung mit EINEM klaren Fehler darin","error":"genau die falsche Stelle, wörtlich wie im text","fix":"die korrigierte Stelle","explanation":"warum das falsch ist"},'
+    + '{"type":"puzzle","items":["erster Baustein","zweiter Baustein","dritter Baustein"],"explanation":"warum genau diese Reihenfolge stimmt"},'
+    + '{"type":"swipe","cards":[{"text":"Aussage","answer":true},{"text":"Aussage","answer":false},{"text":"Aussage","answer":true},{"text":"Aussage","answer":false}],"explanation":"kurze Auflösung"}]}]}';
+
+  const TONE = 'Fragen locker, direkt und herausfordernd formulieren – wie ein schlagkräftiger Coach, '
+    + 'nie wie ein trockenes Schulbuch. Kein Lehramts-Deutsch, keine Floskeln wie „Welche der folgenden Aussagen ist korrekt?“. '
+    + 'Lieber: „Was stimmt hier?“, „Wo ist der Fehler?“, „Was machst du in dieser Situation?“.';
 
   const hashId = s => { let x = 0x811c9dc5; for (let i = 0; i < s.length; i++) { x ^= s.charCodeAt(i); x = Math.imul(x, 16777619) >>> 0; } return x.toString(36) + s.length.toString(36); };
 
@@ -160,16 +182,20 @@
     if (text.length < 200) throw new Error('Zu wenig Stoff (mindestens 200 Zeichen).');
     const sys = `Antworte ausschließlich als json. Du bist ein erfahrener Nachhilfelehrer und Lerncoach. Baue aus dem Stoff einen Lernpfad, der einem Schüler das Thema wirklich erklärt – nicht nur Fakten abfragt. `
       + `Prinzipien: einfach erklären, kurze Sätze, Alltagssprache; Fachbegriffe beim ersten Mal erklären; Ursache → Wirkung zeigen; konkrete Beispiele und Analogien; vom Einfachen zum Schweren; jede Lektion baut auf der vorherigen auf; nur Fakten aus dem Stoff, nichts erfinden. `
-      + `Sprache: Deutsch, wenn der Stoff deutsch ist. Schema: ${SCHEMA} `
+      + `Sprache: Deutsch, wenn der Stoff deutsch ist. ${TONE} Schema: ${SCHEMA} `
       + `Genau ${n} Lektionen. Pro Lektion: goal (1 Satz Lernziel), 2–3 Erklärkarten (title, text mit 2–3 einfachen Sätzen, key = Merksatz in einem Satz, svg = sinnvolle Lernskizze), `
       + `5–8 Karteikarten (front = Verständnisfrage, back = kurze Antwort mit Begründung), `
-      + `6 Übungen: mindestens 2× mc, 2× cloze, 1× tf und 1 Anwendungsaufgabe (mc oder cloze). `
-      + `Bei mc genau eine richtige Antwort, plausible aber klar falsche Ablenker. Jede Übung hat eine kurze explanation, die erklärt, WARUM die Antwort stimmt. `
+      + `7 Übungen: genau je 1× scenario, 1× bug, 1× puzzle und 1× swipe, dazu 1× mc, 1× cloze und 1× tf. `
+      + `bug: eine konkrete Rechnung/Formel/Erklärung aus dem Stoff, in der ein echter, eindeutiger Fehler steckt (auch Einheiten- oder Vorzeichenfehler) – „error“ muss wörtlich im „text“ vorkommen, „fix“ die richtige Stelle. `
+      + `puzzle: eine wichtige Formel oder ein Satz aus 3–6 Bausteinen in korrekter Reihenfolge („items“), die Reihenfolge muss stimmen. `
+      + `swipe: 3–5 knappe Aussagen zum Überprüfen, gemischt wahr/falsch, jeweils „answer“ true/false. `
+      + `scenario: eine kurze Alltags- oder Experimentssituation, in der man das Wissen anwenden muss – keine „Was ist …?“-Frage. `
+      + `Bei mc/scenario genau eine richtige Antwort, plausible aber klar falsche Ablenker. Jede Übung hat eine kurze explanation, die erklärt, WARUM die Antwort stimmt. `
       + `Wichtig: keine sinnlosen Fragen, keine Trickfragen, keine bloßen Ja/Nein-Karten. Die Übungen sollen Verstehen prüfen, nicht Auswendiglernen. `
       + `SVG-Regeln: Nur wenn eine Skizze das Konzept wirklich klärt – z. B. ein beschriftetes Diagramm, ein Ablauf mit Pfeilen oder ein Vergleich. `
       + `viewBox="0 0 360 200", höchstens 6–8 Elemente, deutsche Beschriftungen (font-size 14–16), Pfeile für Beziehungen, nichts überlappend, `
       + `Farben #58CC02 #1CB0F6 #4B4B4B, stroke-width 3, kein Script/Bild. Wenn kein sinnvolles Diagramm möglich ist, svg leer lassen.`;
-    const r = await chat([{ role: 'system', content: sys }, { role: 'user', content: sample(text) }], { json: true, max_tokens: 7000 });
+    const r = await chat([{ role: 'system', content: sys }, { role: 'user', content: sample(text) }], { json: true, max_tokens: 8000 });
     const raw = Array.isArray(r?.lessons) ? r.lessons : [];
     const lessons = [];
     raw.slice(0, n).forEach((l, i) => { try { lessons.push(cleanLesson(l, `Lektion ${i + 1}`)); } catch { } });
@@ -186,6 +212,7 @@
     const sys = `Erstelle aus dem Stoff ${n} gute Lernkarten als json {"cards":[{"front":"Frage","back":"Antwort"}]}. `
       + `Die Vorderseite soll Verstehen prüfen (Warum? Was passiert wenn…? Welcher Zusammenhang?), nicht nur einzelne Wörter abfragen. `
       + `Die Rückseite ist kurz (1–2 Sätze) und enthält eine Begründung oder ein Beispiel. Keine Ja/Nein-Fragen, keine sinnlosen Lücken. `
+      + `Formuliere locker und direkt, wie ein Coach – nie wie ein trockenes Schulbuch. `
       + `Nur Fakten aus dem Stoff. Sprache des Stoffs.`;
     const r = await chat([{ role: 'system', content: sys }, { role: 'user', content: text }], { json: true, max_tokens: 3000, temp: 0.2 });
     const cards = (Array.isArray(r?.cards) ? r.cards : []).filter(c => c && S(c.front) && S(c.back))

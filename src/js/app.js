@@ -69,6 +69,13 @@ function setChannel(ch) {
 }
 // ---------- Changelog ----------
 const CHANGELOG = [
+  { v: '0.18.0', title: 'Lernen wie ein Spiel', items: [
+    'Vier neue Aufgaben: Finde den Fehler, Formel-Puzzle, Speed-Swipe und Praxis-Szenario.',
+    'Boss-Fight am Ende jeder Lektion – mit Lebensbalken, Combo-Schaden und Herzen.',
+    'Begriffe-Catcher: fallende Begriffe in die richtige Box fangen (Bonus + Übung).',
+    'Serie-Zähler, Bildschirm-Wackeln, Aufleuchten und Sounds – alles ohne Audiodateien.',
+    'Die KI formuliert Fragen jetzt locker und herausfordernd statt trocken.'
+  ] },
   { v: '0.17.0', title: 'Deutliche Hinweise', items: [
     'Sperre, Wartung und deaktivierte KI erscheinen als großes Vollbild, sobald man KI nutzen will.',
     'Die Nachricht des Admins wird direkt und gut lesbar angezeigt.',

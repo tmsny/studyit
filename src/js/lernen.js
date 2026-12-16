@@ -2,13 +2,16 @@
 // Logik aus dem Studity-Projekt, Oberfläche im StudyIt-Stil.
 (() => {
   const AI = window.studyitAI;
-  if (!AI) return;
+  const G = window.studyitGame;
+  if (!AI || !G) return;
   const CKEY = 'si.courses', PKEY = 'si.learnprog';
   let courses = ls(CKEY, []);
   if (!Array.isArray(courses)) courses = [];
   let P = Object.assign({ xp: 0, streak: 0, last_day: null, done: {} }, ls(PKEY, {}));
   let LV = { mode: 'path', course: courses[0]?.id || null, text: '', n: 3, chat: [], sending: false };
   let R = null;
+  const EX_TYPES = ['mc', 'tf', 'cloze', 'bug', 'puzzle', 'swipe', 'scenario'];
+  const shuffle = a => a.map(x => [Math.random(), x]).sort((p, q) => p[0] - q[0]).map(p => p[1]);
 
   const saveCourses = () => save(CKEY, courses);
   const saveP = () => save(PKEY, P);
@@ -169,6 +172,9 @@
       }
     };
     out.push(cardBtn);
+    const gameBtn = h('button', { className: 'btn ghost', style: 'width:100%;margin-top:10px' }, '🎮 Begriffe-Catcher üben');
+    gameBtn.onclick = () => playCatcher(c, { xp: 10 });
+    out.push(gameBtn);
     return out;
   }
 
@@ -279,10 +285,99 @@
   function closeLesson() { const el = overlay(); el.hidden = true; el.replaceChildren(); R = null; rerender(); }
   const svgBox = s => s ? h('div', { className: 'ln-svg', innerHTML: s }) : null;
 
+  // ---------- Spielmodi: Altkurse anreichern ----------
+  // Kurse, die vor den Game-Modi entstanden sind, bekommen die neuen Typen
+  // clientseitig aus vorhandenen Übungen und Karten abgeleitet.
+  function bugTargets(text, err) {
+    const i = String(text).indexOf(err); if (i < 0) return null;
+    const j = i + err.length, out = [];
+    const re = /\S+/g; let m;
+    while ((m = re.exec(text))) out.push({ t: m[0], bad: m.index < j && m.index + m[0].length > i });
+    return out.some(w => w.bad) ? out : null;
+  }
+
+  const distractors = exs => exs.filter(e => e.type === 'mc').flatMap(e => e.options || []).filter(o => o);
+
+  function deriveBug(exs) {
+    const c = exs.find(e => e.type === 'cloze'); if (!c) return null;
+    const wrong = (c.alternatives || []).filter(a => !close(a, c.answer))[0]
+      || distractors(exs).filter(o => !close(o, c.answer))[0];
+    if (!wrong) return null;
+    const text = String(c.text).replace('____', wrong);
+    if (!bugTargets(text, wrong)) return null;
+    return { type: 'bug', text, error: wrong, fix: c.answer, explanation: c.explanation || `Hier gehört „${c.answer}“ hin.` };
+  }
+
+  function deriveSwipe(exs) {
+    const cards = [];
+    exs.filter(e => e.type === 'tf').slice(0, 2).forEach(t => cards.push({ text: t.statement, answer: !!t.answer }));
+    exs.filter(e => e.type === 'cloze').slice(0, 2).forEach(c => {
+      cards.push({ text: String(c.text).replace('____', c.answer), answer: true });
+      const w = (c.alternatives || []).filter(a => !close(a, c.answer))[0] || distractors(exs).filter(o => !close(o, c.answer))[0];
+      if (w) cards.push({ text: String(c.text).replace('____', w), answer: false });
+    });
+    const uniq = cards.filter((c, i) => c.text && cards.findIndex(x => x.text === c.text) === i);
+    if (uniq.length < 3) return null;
+    return { type: 'swipe', cards: shuffle(uniq).slice(0, 4), explanation: 'Aussagen schnell einordnen – genau hinschauen lohnt sich.' };
+  }
+
+  function derivePuzzle(L) {
+    const cands = [];
+    (L.cards || []).forEach(c => { if (c.key) cands.push(c.key); if (c.title) cands.push(c.title); });
+    for (const s of cands) {
+      const items = String(s).replace(/[.!?]+$/, '').split(/\s+/).filter(Boolean);
+      if (items.length >= 3 && items.length <= 7) return { type: 'puzzle', items, explanation: 'Genau so ergibt der Satz Sinn.' };
+    }
+    return null;
+  }
+
+  function enrich(exs, L) {
+    let out = exs.slice();
+    const has = t => out.some(e => e.type === t);
+    if (!has('scenario')) {                       // letztes mc wird zum Praxis-Szenario
+      const k = out.map((e, i) => e.type === 'mc' ? i : -1).filter(i => i >= 0).pop();
+      if (k != null) {
+        const m = out[k];
+        out[k] = { type: 'scenario', situation: m.question, question: 'Was gilt in dieser Situation?', options: m.options, answer: m.answer, explanation: m.explanation };
+      }
+    }
+    const base = out.filter(e => !['bug', 'swipe', 'puzzle'].includes(e.type));
+    const extra = out.filter(e => ['bug', 'swipe', 'puzzle'].includes(e.type));
+    for (const [t, fn] of [['bug', () => deriveBug(exs)], ['swipe', () => deriveSwipe(exs)], ['puzzle', () => derivePuzzle(L)]]) {
+      if (has(t) || base.length + extra.length >= 9) continue;
+      const d = fn(); if (d) extra.push(d);
+    }
+    if (extra.length) {                            // Neue Modi gleichmäßig einstreuen
+      const res = base.slice();
+      extra.forEach((e, k) => {
+        const at = Math.min(res.length, Math.round((k + 1) * (res.length + 1) / (extra.length + 1)));
+        res.splice(at, 0, e);
+      });
+      return res;
+    }
+    return out;
+  }
+
+  function bossQuestions(exs) {
+    const dis = distractors(exs);
+    const out = [];
+    exs.forEach(e => {
+      if ((e.type === 'mc' || e.type === 'scenario') && Array.isArray(e.options) && e.options.length >= 2)
+        out.push({ q: e.question, options: e.options, answer: e.answer, explanation: e.explanation });
+      else if (e.type === 'tf')
+        out.push({ q: e.statement, options: ['Richtig', 'Falsch'], answer: e.answer ? 0 : 1, explanation: e.explanation });
+      else if (e.type === 'cloze') {
+        const opts = shuffle([e.answer, ...dis.filter(o => !close(o, e.answer))].slice(0, 4));
+        if (opts.length >= 2) out.push({ q: 'Lücke füllen: ' + e.text, options: opts, answer: opts.indexOf(e.answer), explanation: e.explanation });
+      }
+    });
+    return shuffle(out).slice(0, 6);
+  }
+
   function startLesson(i) {
     const c = curCourse(); if (!c) return;
     const L = c.lessons[i], cd = L.cards || [];
-    const exs = (L.exercises || []).filter(e => ['mc', 'tf', 'cloze'].includes(e.type));
+    const exs = enrich((L.exercises || []).filter(e => EX_TYPES.includes(e.type)), L);
     const items = [];
     if (L.goal) items.push({ k: 'intro', goal: L.goal, title: L.title });
     if (cd[0]) items.push({ k: 'card', ...cd[0] });
@@ -291,7 +386,11 @@
       const card = cd[Math.floor((j + 1) / 3)];
       if ((j + 1) % 3 === 0 && card) items.push({ k: 'card', ...card });
     });
-    R = { i, items, pos: 0, hearts: 5, xp: 0, mis: 0, done: 0, total: exs.length, sel: null, checked: false };
+    items.push({ k: 'boss' }, { k: 'bonus' });
+    R = {
+      i, items, pos: 0, hearts: 5, xp: 0, mis: 0, done: 0, total: exs.length, sel: null, checked: false,
+      combo: 0, best: 0, mini: false, bossQ: bossQuestions(exs), bossName: '👹 ' + (L.title || 'Boss')
+    };
     overlay().hidden = false;
     step();
   }
@@ -302,10 +401,21 @@
       h('div', { className: 'ln-top' },
         h('button', { className: 'ln-x', onclick: () => { if (confirm('Lektion abbrechen?')) closeLesson(); } }, '✕'),
         h('div', { className: 'ln-bar' }, h('i', { style: `width:${R.done / Math.max(1, R.total) * 100}%` })),
-        h('b', { className: 'ln-hearts' }, `❤ ${R.hearts}`)),
+        h('b', { className: 'ln-combo' + (R.combo >= 2 ? ' on' : '') }, R.combo >= 2 ? R.combo + 'x' : ''),
+        h('b', { className: 'ln-hearts' }, `❤ ${R.hearts}`),
+        h('button', {
+          className: 'ln-x', title: 'Ton an/aus',
+          onclick: e => { G.setMuted(!G.isMuted()); e.currentTarget.textContent = G.isMuted() ? '🔇' : '🔊'; }
+        }, G.isMuted() ? '🔇' : '🔊')),
       h('div', { className: 'ln-body' }, body),
       h('div', { className: 'ln-foot', id: 'ln-foot' }, h('div', { className: 'ln-fi' }, foot)));
   }
+
+  const updCombo = () => {
+    const c = overlay().querySelector('.ln-combo'); if (!c) return;
+    c.textContent = R.combo >= 2 ? R.combo + 'x' : '';
+    c.classList.toggle('on', R.combo >= 2);
+  };
 
   function step() {
     if (R.pos >= R.items.length) return finish();
@@ -321,65 +431,316 @@
         [h('span'), h('button', { className: 'btn', onclick: () => { R.pos++; step(); } }, 'Weiter')]);
       return;
     }
+    if (it.k === 'boss') return bossStep();
+    if (it.k === 'bonus') return bonusStep();
     let body;
-    if (it.type === 'mc') {
+    if (it.type === 'mc' || it.type === 'scenario') {
       it._o = it.options.map((t, i) => ({ t, i })).sort(() => Math.random() - 0.5);
-      body = [h('h2', {}, it.question), ...it._o.map((o, n) => h('button', { className: 'ln-opt', 'data-n': n, onclick: () => pick(n) },
-        h('span', { className: 'ln-k' }, String(n + 1)), o.t))];
+      body = [
+        it.type === 'scenario'
+          ? h('div', { className: 'ln-scn' }, h('span', { className: 'ln-scn-i' }, '🌍'), h('p', {}, it.situation))
+          : null,
+        h('h2', {}, it.question),
+        ...it._o.map((o, n) => h('button', { className: 'ln-opt', 'data-n': n, onclick: () => pick(n) },
+          h('span', { className: 'ln-k' }, String(n + 1)), o.t))];
     } else if (it.type === 'tf') {
       body = [h('h2', {}, 'Richtig oder falsch?'), h('p', { className: 'ln-text' }, it.statement),
         ...['Richtig', 'Falsch'].map((t, n) => h('button', { className: 'ln-opt', 'data-n': n, onclick: () => pick(n) }, h('span', { className: 'ln-k' }, String(n + 1)), t))];
+    } else if (it.type === 'bug') {
+      body = [h('h2', {}, '🔎 Finde den Fehler'),
+        h('p', { className: 'ln-hint' }, 'Wo stimmt etwas nicht? Klicke die falsche Stelle an.'),
+        bugView(it)];
+    } else if (it.type === 'puzzle') {
+      body = [h('h2', {}, '🧩 Formel-Puzzle'),
+        h('p', { className: 'ln-hint' }, 'Setze die Bausteine in der richtigen Reihenfolge zusammen.'),
+        puzzleView(it)];
+    } else if (it.type === 'swipe') {
+      shell([h('h2', {}, '⚡ Speed-Swipe'),
+        h('p', { className: 'ln-hint' }, '5 Sekunden pro Karte: falsch = nach links, richtig = nach rechts.'),
+        h('div', { id: 'ln-swipe' })],
+      [h('span', { className: 'ln-fm' }), h('span', { className: 'mut' }, 'Los!')]);
+      R.mini = true;
+      const st = R;
+      runSwipe(it, ok => {
+        if (R !== st) return;
+        R.mini = false;
+        grade(ok, 'Aussagen: ' + it.cards.map(c => c.answer ? '✓' : '✗').join(' '), it.explanation);
+      });
+      return;
     } else {
       const parts = it.text.split('____');
       body = [h('h2', {}, 'Fülle die Lücke'),
         h('p', { className: 'ln-cloze' }, parts[0], h('input', { className: 'ln-gap', id: 'ln-in', autocomplete: 'off' }), parts[1] || '')];
     }
     shell(body, [h('span', { className: 'ln-fm' }), h('button', { className: 'btn', id: 'ln-go', disabled: true, onclick: check }, 'Prüfen')]);
-    overlay().querySelectorAll('.ln-opt').forEach(o => { /* click via inline */ });
     const inp = $('ln-in');
     if (inp) { inp.oninput = () => { const b = $('ln-go'); if (b) b.disabled = !inp.value.trim(); }; inp.focus(); }
+    if (it.type === 'bug' || it.type === 'puzzle') { const b = $('ln-go'); if (b) b.disabled = true; }
   }
+
+  // ---------- Bug-Hunt ----------
+  function bugView(it) {
+    const ws = it._w || (it._w = bugTargets(it.text, it.error) || []);
+    const wrap = h('div', { className: 'ln-bug' });
+    const draw = () => wrap.replaceChildren(...ws.map((w, n) => h('span', {
+      className: 'ln-w' + (R && R.sel === n ? ' sel' : ''),
+      onclick: () => { if (!R || R.checked) return; R.sel = n; G.sfx('pick'); draw(); const b = $('ln-go'); if (b) b.disabled = false; }
+    }, w.t)));
+    draw();
+    return wrap;
+  }
+
+  // ---------- Formel-Puzzle ----------
+  function puzzleView(it) {
+    const items = it.items;
+    if (!it._p) it._p = shuffle(items.map((t, i) => ({ t, i })));
+    it._placed = it._placed || [];
+    const pool = h('div', { className: 'pz-pool' });
+    const seq = h('div', { className: 'pz-seq' });
+    const sync = () => { const b = $('ln-go'); if (b) b.disabled = it._placed.length !== items.length; };
+    const draw = () => {
+      pool.replaceChildren(...it._p.map((pc, n) => it._placed.includes(n) ? null :
+        h('button', { className: 'pz-chip', onclick: () => { if (R.checked) return; it._placed.push(n); G.sfx('pick'); draw(); sync(); } }, pc.t)).filter(Boolean));
+      if (!pool.children.length) pool.append(h('span', { className: 'mut' }, 'Alles gesetzt ✓'));
+      seq.replaceChildren(...it._placed.map((n, k) => h('button', {
+        className: 'pz-chip on',
+        onclick: () => { if (R.checked) return; it._placed.splice(k, 1); G.sfx('click'); draw(); sync(); }
+      }, it._p[n].t)));
+      if (!seq.children.length) seq.append(h('span', { className: 'mut' }, 'In Reihenfolge antippen …'));
+    };
+    draw(); sync();
+    return h('div', { className: 'pz' },
+      h('div', { className: 'pz-lab' }, 'Bausteine'), pool,
+      h('div', { className: 'pz-lab' }, 'Deine Reihenfolge'), seq);
+  }
+
+  // ---------- Speed-Swipe ----------
+  function runSwipe(it, done) {
+    const host = $('ln-swipe'); if (!host) return done(false);
+    const cards = it._cards || (it._cards = shuffle(it.cards));
+    let i = 0, right = 0, card = null, raf = 0, to = 0;
+    const score = h('div', { className: 'sw-score' });
+    const draw = () => {
+      cancelAnimationFrame(raf); clearTimeout(to);
+      const box = $('ln-swipe');
+      if (!box) return;                                  // Lektion wurde geschlossen
+      if (i >= cards.length) return setTimeout(() => done(right === cards.length), 350);
+      const c = cards[i];
+      score.textContent = `${i + 1} / ${cards.length}`;
+      const bar = h('i', {});
+      card = h('div', { className: 'sw-card' }, h('p', {}, c.text), h('div', { className: 'sw-bar' }, bar));
+      const bF = h('button', { className: 'sw-btn no', onclick: () => answer(false, card, c) }, '✗ Falsch');
+      const bT = h('button', { className: 'sw-btn ok', onclick: () => answer(true, card, c) }, '✓ Richtig');
+      box.replaceChildren(score, card, h('div', { className: 'sw-btns' }, bF, bT));
+      const t0 = performance.now();
+      const tick = t => {
+        const p = Math.min(1, (t - t0) / 5000);
+        bar.style.width = (100 - p * 100) + '%';
+        if (p < 1 && card && !card.classList.contains('gone')) raf = requestAnimationFrame(tick);
+        else if (p >= 1) answer(null, card, c);
+      };
+      raf = requestAnimationFrame(tick);
+      it._swipe = { bF, bT };
+    };
+    function answer(a, el, c) {
+      if (!el || el.classList.contains('gone')) return;
+      cancelAnimationFrame(raf); clearTimeout(to);
+      el.classList.add('gone');
+      const ok = a === c.answer;
+      if (ok) { right++; G.sfx('ok'); el.classList.add('fly-ok'); G.float(el, '✓', 'fx-crit'); }
+      else { G.sfx('bad'); el.classList.add('fly-no'); G.shake(el.parentElement || host, 320, 9); G.float(el, a === null ? '⏱ zu langsam' : '✗', 'fx-miss'); }
+      i++;
+      setTimeout(draw, 470);
+    }
+    it._swipeAnswer = answer;
+    draw();
+  }
+
 
   function pick(n) {
     if (!R || R.checked) return;
     R.sel = n;
+    G.sfx('pick');
     overlay().querySelectorAll('.ln-opt').forEach((o, i) => o.classList.toggle('sel', i === n));
     const b = $('ln-go'); if (b) b.disabled = false;
+  }
+
+  const strip = o => { const c = Object.assign({}, o); Object.keys(c).forEach(k => k[0] === '_' && delete c[k]); return c; };
+
+  // Bewertung – gemeinsam für alle Aufgabentypen, inklusive Combo & Effekten.
+  function grade(ok, sol, why) {
+    if (!R || R.checked) return;
+    const it = R.items[R.pos];
+    R.checked = true;
+    let msg;
+    if (ok) {
+      R.combo++; R.best = Math.max(R.best, R.combo);
+      const bonus = Math.min(R.combo - 1, 5) * 2;
+      R.xp += 10 + bonus; R.done++;
+      G.sfx(R.combo >= 3 ? 'good' : 'ok');
+      if (R.combo > 0 && R.combo % 5 === 0) G.sfx('level');
+      msg = `✓ Richtig! +${10 + bonus} XP`;
+      if (R.combo >= 2) msg += ` · 🔥 ${R.combo}x Streak!`;
+      G.flash(overlay(), 'ok');
+      const b = overlay().querySelector('.ln-body'); if (b && R.combo >= 3) G.float(b, `${R.combo}x STREAK`, 'fx-streak');
+    } else {
+      R.hearts--; R.mis++; R.combo = 0;
+      if (it.retried) R.done++; else R.items.push(strip(Object.assign({}, it, { retried: true })));
+      G.sfx('bad');
+      G.shake(overlay(), 400, 11);
+      msg = '✗ Nicht ganz';
+    }
+    updCombo();
+    const f = $('ln-foot'); f.className = 'ln-foot ' + (ok ? 'ok' : 'no');
+    f.replaceChildren(h('div', { className: 'ln-fi' },
+      h('div', { className: 'ln-fm' },
+        h('b', {}, msg),
+        ok ? null : h('div', {}, 'Lösung: ' + sol),
+        (why || it.explanation) ? h('small', {}, why || it.explanation) : null),
+      h('button', { className: 'btn', onclick: () => { if (R.hearts <= 0) return fail(); R.pos++; step(); } }, 'Weiter')));
+    const bar = overlay().querySelector('.ln-bar i'); if (bar) bar.style.width = R.done / Math.max(1, R.total) * 100 + '%';
+    const hh = overlay().querySelector('.ln-hearts'); if (hh) hh.textContent = '❤ ' + R.hearts;
   }
 
   function check() {
     if (!R || R.checked) return;
     const it = R.items[R.pos]; let ok = false, sol = '';
     const v = $('ln-in')?.value || '';
-    if (it.type === 'mc') {
+    if (it.type === 'mc' || it.type === 'scenario') {
       ok = it._o[R.sel]?.i === it.answer; sol = it.options[it.answer];
       overlay().querySelectorAll('.ln-opt').forEach((o, n) => { o.classList.remove('sel'); if (it._o[n].i === it.answer) o.classList.add('ok'); else if (n === R.sel) o.classList.add('no'); });
     } else if (it.type === 'tf') {
       ok = (R.sel === 0) === it.answer; sol = it.answer ? 'Richtig' : 'Falsch';
       overlay().querySelectorAll('.ln-opt').forEach((o, n) => { o.classList.remove('sel'); if ((n === 0) === it.answer) o.classList.add('ok'); else if (n === R.sel) o.classList.add('no'); });
+    } else if (it.type === 'bug') {
+      const w = (it._w || [])[R.sel];
+      ok = !!(w && w.bad);
+      sol = `„${it.error}“ → ${it.fix}`;
+      const spans = overlay().querySelectorAll('.ln-w');
+      spans.forEach((s, n) => { s.classList.remove('sel'); if (it._w[n].bad) s.classList.add('ok'); else if (n === R.sel) s.classList.add('no'); });
+    } else if (it.type === 'puzzle') {
+      ok = (it._placed || []).every((n, k) => it._p[n].i === k);
+      sol = it.items.join('  →  ');
+      overlay().querySelectorAll('.pz-chip').forEach(c => { c.disabled = true; });
     } else {
       ok = [it.answer, ...(it.alternatives || [])].some(a => close(v, a)); sol = it.answer; const i = $('ln-in'); if (i) i.disabled = true;
     }
-    R.checked = true;
-    if (ok) { R.xp += 10; R.done++; } else { R.hearts--; R.mis++; if (it.retried) R.done++; else R.items.push({ ...it, retried: true }); }
-    const f = $('ln-foot'); f.className = 'ln-foot ' + (ok ? 'ok' : 'no');
-    f.replaceChildren(h('div', { className: 'ln-fi' },
-      h('div', { className: 'ln-fm' },
-        h('b', {}, ok ? '✓ Richtig! +10 XP' : '✗ Nicht ganz'),
-        ok ? null : h('div', {}, 'Lösung: ' + sol),
-        it.explanation ? h('small', {}, it.explanation) : null),
-      h('button', { className: 'btn', onclick: () => { if (R.hearts <= 0) return fail(); R.pos++; step(); } }, 'Weiter')));
-    const bar = overlay().querySelector('.ln-bar i'); if (bar) bar.style.width = R.done / Math.max(1, R.total) * 100 + '%';
-    const hh = overlay().querySelector('.ln-hearts'); if (hh) hh.textContent = '❤ ' + R.hearts;
+    grade(ok, sol, it.explanation);
   }
 
   function fail() {
     const el = overlay();
+    G.sfx('lose');
     el.replaceChildren(h('div', { className: 'ln-body ln-big' },
       h('div', { className: 'ln-e' }, '💔'),
       h('h1', {}, 'Keine Herzen mehr'),
       h('p', {}, 'Lies die Karten nochmal und versuch es erneut.'),
       h('button', { className: 'btn', style: 'width:100%;margin-top:14px', onclick: closeLesson }, 'Zurück zum Lernpfad')));
+  }
+
+  // ---------- Boss-Fight (Kapitel-Abschluss) ----------
+  function bossStep() {
+    if (!R.bossQ || !R.bossQ.length) { R.pos++; return step(); }
+    shell([h('div', { id: 'ln-boss' })],
+      [h('div', { className: 'ln-fm' },
+        h('b', {}, '☠️ Boss-Fight'),
+        h('div', { className: 'mut' }, 'Richtige Treffer machen Schaden – Serien verdoppeln ihn.')),
+      h('span', { className: 'mut' }, 'Halte durch!')]);
+    R.mini = true;
+    G.sfx('hurt');
+    const st = R;
+    G.boss($('ln-boss'), { questions: R.bossQ, maxHearts: 5, name: R.bossName, onCombo: n => { if (R === st) { R.combo = n; updCombo(); } } })
+      .then(res => {
+        if (R !== st) return;
+        R.mini = false;
+        if (!res.win) { R.hearts = 0; return fail(); }
+        R.xp += 30;
+        R.pos++; step();
+      });
+  }
+
+  // ---------- Bonus-Runde: Begriffe-Catcher ----------
+  function mutate(t, src) {
+    const forms = [
+      s => s.replace(/\d/, m => String((+m + 1) % 10)),
+      s => s.replace(/(\w)(\w)/, (m, a, b) => b + a),
+      s => s.replace(/(en|ung|heit|keit)$/, 'er'),
+      s => s.replace(/e$/, 'er'),
+      s => s.replace(/t$/, 'd'),
+      s => s + 'ung'
+    ];
+    for (const f of forms) {
+      let n = ''; try { n = f(t); } catch { }
+      if (n && n !== t && n.length >= 4 && n.length <= 30 && !src.includes(n.toLowerCase())) return n;
+    }
+    return null;
+  }
+
+  function catcherItems(c) {
+    if (!c) return [];
+    const src = String(c.source || '').toLowerCase();
+    const real = [];
+    const push = t => {
+      t = String(t || '').trim();
+      if (t.length >= 4 && t.length <= 30 && src.includes(t.toLowerCase()) && !real.includes(t)) real.push(t);
+    };
+    (c.lessons || []).forEach(l => (l.cards || []).forEach(cd => { push(cd.title); push(cd.key); }));
+    if (real.length < 8) {
+      const freq = new Map();
+      (String(c.source).match(/[\p{L}][\p{L}-]{4,}/gu) || []).forEach(w => { const k = w.toLowerCase(); freq.set(k, (freq.get(k) || 0) + 1); });
+      [...freq.entries()]
+        .filter(([w, n]) => n >= 2 && !/^(dass|nicht|oder|werden|diese|dieser|diesen|zwischen|über|unter|welche|werden|müssen|kann|auch)/.test(w))
+        .sort((a, b) => b[1] - a[1]).slice(0, 24).forEach(([w]) => push(w.charAt(0).toUpperCase() + w.slice(1)));
+    }
+    const reals = shuffle(real).slice(0, 6);
+    const fakes = reals.map(t => mutate(t, src)).filter(Boolean);
+    return shuffle([...reals.map(t => ({ text: t, real: true })), ...fakes.map(t => ({ text: t, real: false }))]).slice(0, 10);
+  }
+
+  function playCatcher(course, opts = {}) {
+    const items = catcherItems(course);
+    if (!items.length) { toast('Zu wenig Stoff für eine Catcher-Runde.'); return Promise.resolve(null); }
+    R = { mini: true, combo: 0, checked: true, done: 0, total: 1, hearts: 5, pos: 0, items: [], i: -1, xp: 0, mis: 0, best: 0 };
+    overlay().hidden = false;
+    shell([h('h2', {}, '🎮 Begriffe-Catcher'),
+      h('p', { className: 'ln-hint' }, 'Begriffe fallen – wähle mit ← → oder Klick die richtige Box: Steht das im Stoff oder ist es erfunden?'),
+      h('div', { id: 'ln-ct' })],
+    [h('span', { className: 'ln-fm' }), h('button', { className: 'btn ghost', onclick: closeLesson }, 'Fertig')]);
+    const st = R;
+    return G.catcher($('ln-ct'), { items }).then(res => {
+      if (R === st) R.mini = false;
+      let gained = 0;
+      if (res && opts.xp && res.score >= Math.ceil(res.total * 0.6)) { gained = opts.xp; P.xp += opts.xp; saveP(); }
+      if (opts.close !== false && R === st) closeLesson();
+      if (res) toast(`${res.score}/${res.total} richtig${gained ? ` · +${gained} XP` : ''}`);
+      return res;
+    });
+  }
+
+  function bonusStep() {
+    const c = curCourse();
+    shell([h('div', { className: 'ln-goal' },
+      h('span', { className: 'mut' }, 'Bonus'),
+      h('h2', {}, '🏆 Boss besiegt!'),
+      h('p', { className: 'ln-text' }, 'Noch eine Runde? Fang die Begriffe, bevor sie den Boden erreichen.'))],
+    [h('button', { className: 'btn ghost', onclick: () => { R.pos++; step(); } }, 'Zur Belohnung'),
+    h('button', { className: 'btn', onclick: play }, '🎮 Bonus-Runde (+20 XP)')]);
+    function play() {
+      const items = catcherItems(c);
+      if (!items.length) { R.pos++; step(); return; }
+      shell([h('h2', {}, '🎮 Begriffe-Catcher'),
+        h('p', { className: 'ln-hint' }, '← → oder 1/2 wählen: Steht das im Stoff oder ist es erfunden?'),
+        h('div', { id: 'ln-ct' })],
+      [h('span', { className: 'ln-fm' }), h('span', { className: 'mut' }, 'Fange!')]);
+      R.mini = true;
+      const st = R;
+      G.catcher($('ln-ct'), { items }).then(res => {
+        if (R !== st) return;
+        R.mini = false;
+        if (res && res.score >= Math.ceil(res.total * 0.6)) { R.xp += 20; G.sfx('level'); }
+        R.pos++; step();
+      });
+    }
   }
 
   function finish() {
@@ -395,6 +756,7 @@
       h('h1', {}, 'Lektion geschafft!'),
       h('p', { className: 'ln-xp' }, '⭐'.repeat(stars)),
       h('p', {}, `⚡ +${xp} XP · 🔥 ${streak()} Tag${streak() === 1 ? '' : 'e'}`),
+      R.best >= 2 ? h('p', { className: 'mut' }, `🔥 Beste Serie: ${R.best}x`) : null,
       goal ? h('p', { className: 'mut', style: 'max-width:420px' }, '🎯 ' + goal) : null,
       h('button', { className: 'btn', style: 'width:100%;margin-top:14px', onclick: closeLesson }, 'Weiter')));
   }
@@ -435,6 +797,17 @@
   // Tastatur in Lektionen
   document.addEventListener('keydown', e => {
     if (!R) return;
+    if (R.mini) {                                   // Mini-Games: Pfeiltasten & Ziffern
+      const it = R.items[R.pos];
+      if (it && it.type === 'swipe' && it._swipe) {
+        if (e.key === 'ArrowLeft') { it._swipe.bF.click(); e.preventDefault(); }
+        else if (e.key === 'ArrowRight') { it._swipe.bT.click(); e.preventDefault(); }
+      } else if (/^[1-4]$/.test(e.key)) {
+        const o = document.querySelectorAll('#ln-boss .ln-opt')[+e.key - 1];
+        if (o && !o.disabled) { o.click(); e.preventDefault(); }
+      }
+      return;
+    }
     const it = R.items[R.pos], a = document.activeElement, go1 = $('ln-go');
     if (/^[1-4]$/.test(e.key) && it?.k === 'ex' && !R.checked && a && a.tagName !== 'INPUT' && a.tagName !== 'TEXTAREA' && overlay().querySelectorAll('.ln-opt')[e.key - 1]) return pick(e.key - 1);
     if (e.key === 'Enter' && go1 && !go1.disabled && (a?.tagName !== 'TEXTAREA' || e.ctrlKey)) { e.preventDefault(); go1.click(); }
@@ -461,5 +834,9 @@
     if (e.key === 'Escape') { const b = $('blocked'); if (b) b.hidden = true; }
   });
 
-  window.studyitLearn = { state: () => ({ courses: courses.length, xp: P.xp, streak: streak() }), startLesson };
+  window.studyitLearn = {
+    state: () => ({ courses: courses.length, xp: P.xp, streak: streak() }),
+    startLesson,
+    _test: { get R() { return R; }, jump: n => { if (R) { R.pos = n; step(); } } }
+  };
 })();
